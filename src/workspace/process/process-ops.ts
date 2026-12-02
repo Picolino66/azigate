@@ -1,8 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { minimalEnv } from '../../agents/core/process.js'
 import { WorkerRpcError } from '../protocol/protocol.js'
 import { resolveInside } from '../security/jail.js'
+import { killProcessTree } from './kill-tree.js'
+import { resolveWindowsCommand } from './windows-command.js'
 
 export const OUTPUT_LIMIT_BYTES = 1024 * 1024
 const MAX_PROCESSES = 4
@@ -38,18 +40,58 @@ export function validateArgv(value: unknown, policy: ExecPolicy): string[] {
   return argv
 }
 
+/**
+ * Variáveis sem segredo de que programas Windows precisam para funcionar (sem `SystemRoot`,
+ * por exemplo, o Node e o Git falham ao iniciar). Só entram quando o worker roda no Windows.
+ */
+export const WINDOWS_ENV_ALLOWLIST = [
+  'SystemRoot',
+  'SystemDrive',
+  'windir',
+  'PATHEXT',
+  'TEMP',
+  'TMP',
+  'USERPROFILE',
+  'USERNAME',
+  'USERDOMAIN',
+  'COMPUTERNAME',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'ProgramData',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
+  'ProgramW6432',
+  'CommonProgramFiles',
+  'NUMBER_OF_PROCESSORS',
+  'PROCESSOR_ARCHITECTURE',
+  'OS',
+] as const
+
 /** Ambiente dos processos do workspace: mínimo, sem segredos do worker. */
-export function workspaceEnv(): NodeJS.ProcessEnv {
-  return minimalEnv(process.env, [], { CI: '1', GIT_TERMINAL_PROMPT: '0' })
+export function workspaceEnv(source: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  return minimalEnv(source, platform === 'win32' ? WINDOWS_ENV_ALLOWLIST : [], { CI: '1', GIT_TERMINAL_PROMPT: '0' })
+}
+
+/**
+ * `spawn` sem shell nas duas plataformas. No Windows, o programa é resolvido por caminho
+ * absoluto (`resolveWindowsCommand`) e o filho não abre janela nem ganha console próprio.
+ */
+export function spawnWorkspaceProgram(
+  program: string,
+  args: readonly string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; group: boolean },
+): ChildProcessWithoutNullStreams {
+  if (process.platform === 'win32') {
+    const command = resolveWindowsCommand(program, args, { env: options.env, execPath: process.execPath })
+    return spawn(command.file, command.args, { cwd: options.cwd, env: options.env, shell: false, windowsHide: true, stdio: 'pipe' })
+  }
+  return spawn(program, [...args], { cwd: options.cwd, env: options.env, shell: false, detached: options.group, stdio: 'pipe' })
 }
 
 function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return
-  try {
-    process.kill(-child.pid, signal)
-  } catch {
-    child.kill(signal)
-  }
+  killProcessTree(child, signal)
 }
 
 class BoundedOutput {
@@ -85,8 +127,8 @@ export async function shellExec(root: string, params: Params, policy: ExecPolicy
   const stdin = params.stdin
   if (stdin !== undefined && typeof stdin !== 'string') throw new WorkerRpcError('invalid_params', 'stdin deve ser texto')
   const [program, ...args] = argv as [string, ...string[]]
+  const child = spawnWorkspaceProgram(program, args, { cwd, env: workspaceEnv(), group: true })
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { cwd, env: workspaceEnv(), shell: false, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
     const stdout = new BoundedOutput()
     const stderr = new BoundedOutput()
     let timedOut = false
@@ -144,7 +186,7 @@ export class ProcessRegistry {
     const running = [...this.processes.values()].filter((entry) => entry.running).length
     if (running >= MAX_PROCESSES) throw new WorkerRpcError('process_limit', 'Limite de processos simultâneos atingido')
     const [program, ...args] = argv as [string, ...string[]]
-    const child = spawn(program, args, { cwd, env: workspaceEnv(), shell: false, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawnWorkspaceProgram(program, args, { cwd, env: workspaceEnv(), group: true })
     const id = `proc_${randomBytes(8).toString('hex')}`
     const entry: ManagedProcessEntry = { child, output: [], base: 0, size: 0, exitCode: null, running: true }
     const append = (chunk: Buffer): void => {

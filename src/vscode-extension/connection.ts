@@ -69,7 +69,7 @@ export function loadLocalWorkspaces(env: NodeJS.ProcessEnv = process.env): Local
   if (!existsSync(configPath)) return { workspaces: new Map(), configPath, exists: false }
   let raw: unknown
   try {
-    raw = JSON.parse(readFileSync(configPath, 'utf8')) as unknown
+    raw = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/u, '')) as unknown
   } catch {
     throw new Error(`${configPath}: JSON inválido ou inacessível`)
   }

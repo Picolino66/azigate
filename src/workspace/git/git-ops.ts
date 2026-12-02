@@ -1,8 +1,7 @@
-import { spawn } from 'node:child_process'
 import { dirname } from 'node:path'
 import { WorkerRpcError } from '../protocol/protocol.js'
 import { resolveInside, toRelative } from '../security/jail.js'
-import { OUTPUT_LIMIT_BYTES, workspaceEnv } from '../process/process-ops.js'
+import { OUTPUT_LIMIT_BYTES, spawnWorkspaceProgram, workspaceEnv } from '../process/process-ops.js'
 
 const GIT_TIMEOUT_MS = 30_000
 
@@ -10,25 +9,40 @@ const GIT_TIMEOUT_MS = 30_000
  * Opções que impedem a configuração do repositório de executar programas: fsmonitor,
  * diff externo e textconv ficam desligados (ADR-023).
  */
-const HARDENING = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=']
+const HARDENING = [
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  `core.hooksPath=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`,
+  '-c',
+  'diff.external=',
+]
 
 type Params = Record<string, unknown>
 
 function runGit(root: string, args: readonly string[]): Promise<{ output: string; truncated: boolean }> {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', [...HARDENING, ...args], {
-      cwd: root,
-      env: {
-        ...workspaceEnv(),
-        GIT_OPTIONAL_LOCKS: '0',
-        GIT_PAGER: 'cat',
-        GIT_TERMINAL_PROMPT: '0',
-        // Impede o git de subir além da raiz e ler um repositório fora do workspace.
-        GIT_CEILING_DIRECTORIES: dirname(root),
-      },
-      shell: false,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    let child
+    try {
+      // No Windows, o git é resolvido pelo PATH em caminho absoluto: um `git.exe` criado no
+      // workspace (a pasta atual) nunca é executado (ADR-029).
+      child = spawnWorkspaceProgram('git', [...HARDENING, ...args], {
+        cwd: root,
+        env: {
+          ...workspaceEnv(),
+          GIT_OPTIONAL_LOCKS: '0',
+          GIT_PAGER: 'cat',
+          GIT_TERMINAL_PROMPT: '0',
+          // Impede o git de subir além da raiz e ler um repositório fora do workspace.
+          GIT_CEILING_DIRECTORIES: dirname(root),
+        },
+        group: false,
+      })
+    } catch {
+      reject(new WorkerRpcError('io_error', 'git não está disponível no worker'))
+      return
+    }
+    child.stdin.end()
     const chunks: Buffer[] = []
     let size = 0
     let truncated = false

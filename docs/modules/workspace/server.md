@@ -19,7 +19,8 @@ modo `--mcp-stdio`, serve um workspace por stdio a um cliente MCP local.
 ## Entrada
 
 `--config <arquivo.json>` (sem ele, `workspace.json` da pasta local — `AZIGATE_CONFIG_DIR`,
-`$XDG_CONFIG_HOME/azigate` ou `~/.config/azigate`, criada pelo `client:setup`) e, opcionalmente,
+`$XDG_CONFIG_HOME/azigate`, `%APPDATA%\azigate` no Windows ou `~/.config/azigate`, criada pelo
+`client:setup`) e, opcionalmente,
 `--gateway`, `--worker`, `--token-file`, `--mcp-stdio` e `--workspace`:
 
 ```json
@@ -47,7 +48,8 @@ para execução.
 
 ## Regras de negócio
 
-- Token só por arquivo `0600` (`--token` em argv é recusado); `wss://` obrigatório fora de
+- Token só por arquivo `0600` (no Windows, ACL só do usuário, SYSTEM e Administradores,
+  [ADR-029](../../../adr/ADR-029-maquina-b-windows-nativo.md); `--token` em argv é recusado); `wss://` obrigatório fora de
   loopback — em LAN, use túnel SSH para o agentd.
 - Capacidades anunciadas: `filesystem`, `git`, `mcp` e, se `exec.enabled`, `exec`.
 - Até 32 canais MCP simultâneos; canal para workspace não exposto é recusado.

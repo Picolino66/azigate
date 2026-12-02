@@ -146,12 +146,19 @@ para um repositório fora do workspace.
 caminho que contenha um segmento `.git`: alterar `.git/config`, hooks ou
 `info/attributes` permitiria programar execução de código num `git_status` posterior.
 Leitura e escrita abrem arquivos com `O_NOFOLLOW` e `O_NONBLOCK` (um FIFO no workspace
-não trava o worker); `delete` remove o link, nunca o alvo de um symlink.
+não trava o worker); `delete` remove o link, nunca o alvo de um symlink. O segmento `.git`
+é comparado sem diferenciar maiúsculas. No Windows ([ADR-029](../adr/ADR-029-maquina-b-windows-nativo.md)),
+componentes com `:`, ponto ou espaço final, nomes de dispositivo, nomes curtos `~N` ou
+caracteres inválidos recebem `invalid_params`, e symlink ou junction no último componente é
+recusado antes de abrir.
 
 `shell_exec` e `process_*` exigem `exec.enabled: true` (senão `exec_disabled`) e, se
 `exec.allowedCommands` existir, `argv[0]` na lista (senão `command_not_allowed`).
 Execução: `spawn` sem shell, ambiente mínimo, grupo de processos, saída limitada a
-1 MiB por fluxo, no máximo 4 processos simultâneos (`process_limit`).
+1 MiB por fluxo, no máximo 4 processos simultâneos (`process_limit`). No Windows, `argv[0]`
+é resolvido pelo `PATH` (só diretórios absolutos, nunca a pasta atual) para `.exe`/`.com`;
+`npm`/`npx` rodam como `node.exe <npm-cli.js>`; outros `.cmd`/`.bat` recebem
+`command_not_allowed`; `process_kill` encerra a árvore com `taskkill /T /F` (qualquer sinal).
 
 Códigos de erro: `invalid_params`, `method_not_found`, `workspace_not_found`,
 `path_outside_workspace`, `not_found`, `already_exists`, `too_large`, `conflict`,

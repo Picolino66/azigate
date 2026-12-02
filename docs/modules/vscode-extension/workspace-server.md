@@ -34,10 +34,18 @@ Pacote [`azigate-client`](../workspace/client-package.md) instalado e `workspace
 - O comando é um nome simples (`[A-Za-z0-9._-]`, resolvido pelo `PATH`) ou um caminho absoluto.
   Espaços, argumentos, `;` e valores começando com `-` são recusados.
 - Ambiente mínimo por allowlist: `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `TMPDIR`,
-  `XDG_CONFIG_HOME`, `AZIGATE_CONFIG_DIR`, `NODE_EXTRA_CA_CERTS` e, no Windows, `SystemRoot`,
-  `USERPROFILE` e `APPDATA`. Outras variáveis do editor (tokens, chaves) não são repassadas.
+  `XDG_CONFIG_HOME`, `AZIGATE_CONFIG_DIR`, `NODE_EXTRA_CA_CERTS`, `HTTPS_PROXY`, `NO_PROXY` e, no
+  Windows, as variáveis sem segredo de `WINDOWS_ENV_ALLOWLIST` (`SystemRoot`, `PATHEXT`, `TEMP`,
+  `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`…). Outras variáveis do editor (tokens, chaves) não são
+  repassadas.
 - Grupo de processos próprio (fora do Windows). **Parar** manda SIGTERM ao grupo e SIGKILL 5 s
-  depois. Desativar a extensão também para o processo.
+  depois. No Windows, **Parar** usa `taskkill.exe /T /F` (caminho absoluto) e encerra também
+  os programas iniciados pelo servidor. Desativar a extensão também para o processo.
+- **Windows** ([ADR-029](../../../adr/ADR-029-maquina-b-windows-nativo.md)): o Node não executa `.cmd` sem shell. O atalho
+  `azigate-workspace.cmd` do `npm install -g` é trocado por
+  `node.exe <prefixo>\node_modules\azigate-client\bin\azigate-workspace.mjs` (o `node.exe` da
+  pasta do atalho ou do `PATH`). Também são aceitos `.exe` e `.mjs` absolutos; nenhum outro
+  `.cmd` é executado. Só diretórios absolutos do `PATH` são consultados.
 - `autoStart` só inicia quando o `workspace.json` existe.
 - Uma segunda chamada de iniciar com o processo de pé não faz nada.
 - O indicador "conectado (worker)" vem do `GET /agent/v1/workers` do agentd, não do processo

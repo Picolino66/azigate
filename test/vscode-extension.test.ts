@@ -451,7 +451,9 @@ describe('extensão VS Code — ponta a ponta com o agentd', () => {
 class FakeChild extends EventEmitter {
   readonly stdout = new PassThrough()
   readonly stderr = new PassThrough()
-  readonly pid = undefined
+  readonly pid = 4242
+  exitCode: number | null = null
+  signalCode: string | null = null
   readonly signals: string[] = []
   kill(signal: string): boolean {
     this.signals.push(signal)
@@ -480,6 +482,7 @@ describe('extensão VS Code — Workspace Server local', () => {
     const lines: string[] = []
     const spawned: { command: string; args: readonly string[]; options: SpawnOptions }[] = []
     let child = new FakeChild()
+    const groupKills: [number, string][] = []
     const server = new WorkspaceServerProcess(
       { onStatus: (status, detail) => statuses.push(detail ? `${status}:${detail}` : status), onLog: (line) => lines.push(line) },
       (command, args, options) => {
@@ -488,6 +491,13 @@ describe('extensão VS Code — Workspace Server local', () => {
         return child as unknown as ChildProcess
       },
       { PATH: '/bin', SEGREDO: 'nao-repassar' },
+      {
+        platform: 'linux',
+        kill: (pid, signal) => {
+          groupKills.push([pid, signal])
+          child.kill(signal)
+        },
+      },
     )
     server.start(undefined)
     expect(spawned[0]).toMatchObject({ command: 'azigate-workspace', args: [], options: { shell: false, env: { PATH: '/bin' } } })
@@ -504,6 +514,7 @@ describe('extensão VS Code — Workspace Server local', () => {
     server.stop()
     await waitFor(() => statuses.at(-1) === 'stopped')
     expect(child.signals).toEqual(['SIGTERM'])
+    expect(groupKills).toEqual([[-4242, 'SIGTERM']])
     expect(statuses).toEqual(['starting', 'running', 'stopped'])
     expect(server.running).toBe(false)
 

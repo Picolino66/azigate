@@ -27,7 +27,7 @@ function fileUrl(path: string): string | undefined {
   if (!existsSync(path)) return undefined
   let raw: unknown
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8'))
+    raw = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/u, ''))
   } catch {
     throw new Error(`${path}: JSON inválido`)
   }

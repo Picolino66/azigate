@@ -97,7 +97,7 @@ export function loadWorkerConfig(
   }
   let raw: Record<string, unknown>
   try {
-    raw = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>
+    raw = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/u, '')) as Record<string, unknown>
   } catch {
     throw new Error('Não foi possível ler o arquivo de configuração do workspace server (JSON inválido ou inacessível)')
   }

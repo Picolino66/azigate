@@ -138,6 +138,35 @@ azigate-workspace
 Esperado: `{"event":"worker_registered",…}`. Confira com `azigate-agent workers` (deve listar
 `maquina-b` / `meu-projeto`).
 
+### Máquina B com Windows (sem SSH)
+
+O lado B roda no Windows nativo ([ADR-029](../../adr/ADR-029-maquina-b-windows-nativo.md)). Sem
+túnel SSH, a conexão até a máquina A precisa ser **HTTPS**:
+
+1. **Na máquina A**, publique o agentd por TLS com o Nginx
+   ([config/nginx/ia.meudominio.com.conf](../../config/nginx/ia.meudominio.com.conf) já repassa
+   `/agent/v1/` e `/worker/v1/connect`). Prefira um certificado público (Let's Encrypt com desafio
+   DNS funciona mesmo com IP da rede local). Com uma CA interna, a máquina B precisa confiar nela
+   (`setx NODE_EXTRA_CA_CERTS C:\caminho\ca.pem` e reabrir os terminais e o VS Code).
+2. **Na máquina A**, gere o bloco em PowerShell, com o caminho **do Windows**:
+
+   ```bash
+   npm run -s client:setup -- --platform windows --gateway https://ia.seudominio.com \
+     --worker maquina-b --workspace meu-projeto='C:\Users\USUARIO\projetos\meu-projeto' \
+     --exec npm,npx,node,git --with-agent-key
+   ```
+
+3. **Na máquina B**, instale o [Node.js](https://nodejs.org/) (`>=20.18.1`) e o Git for Windows.
+   No PowerShell, rode `npm install -g .\azigate-client-1.0.0.tgz`.
+4. **Na máquina B**, cole o bloco do passo 2 no **PowerShell**. Ele cria `%APPDATA%\azigate` com
+   acesso só do seu usuário.
+5. Suba o Workspace Server com `azigate-workspace` no terminal ou pelo botão **Iniciar** da
+   [extensão VS Code](../modules/vscode-extension/index.md).
+
+No Windows, o agente só executa programas `.exe`/`.com` (como `node` e `git`), além de `npm` e
+`npx`, que rodam pelo `node.exe`. Programas que existem só como `.cmd` (como `yarn` e `pnpm`
+sem shim `.exe`) são recusados com `command_not_allowed`.
+
 ## Parte 3 — Usar
 
 Num terceiro terminal da B:

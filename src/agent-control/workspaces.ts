@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, parse } from 'node:path'
 
 export const WORKSPACE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u
 
@@ -26,12 +26,14 @@ export function parseWorkspaces(raw: unknown, source: string): Map<string, strin
     }
     let real: string
     try {
-      real = realpathSync(path)
+      // No Windows, o realpath nativo expande nomes 8.3 e junctions, como a jail (ADR-029).
+      real = process.platform === 'win32' ? realpathSync.native(path) : realpathSync(path)
     } catch {
       throw new Error(`${source}: o diretório do workspace ${id} não existe`)
     }
     if (!statSync(real).isDirectory()) throw new Error(`${source}: o workspace ${id} não é um diretório`)
-    if (real === '/') throw new Error(`${source}: o workspace ${id} não pode ser a raiz do sistema`)
+    // `/`, `C:\` ou a raiz de um compartilhamento `\\servidor\pasta\`.
+    if (parse(real).root === real) throw new Error(`${source}: o workspace ${id} não pode ser a raiz do sistema`)
     workspaces.set(id, real)
   }
   return workspaces
@@ -41,7 +43,7 @@ export function loadWorkspacesFile(path: string | undefined): Map<string, string
   if (!path) return new Map()
   let raw: unknown
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8')) as unknown
+    raw = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/u, '')) as unknown
   } catch {
     throw new Error('Não foi possível ler o arquivo de workspaces (JSON inválido ou inacessível)')
   }

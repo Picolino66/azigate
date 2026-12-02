@@ -140,6 +140,11 @@ confinada, autorizada e aprovada".
 | Repositório malicioso reconfigurando a extensão | trocar a URL do agentd ou o programa iniciado ao abrir a pasta | configurações `azigate.*` com escopo `machine` (ignoradas em `.vscode/settings.json`); `untrustedWorkspaces.supported: false`; comando do Workspace Server só como nome simples ou caminho absoluto, sem argumentos, sem shell e com ambiente mínimo | `vscode-extension.test.ts` |
 | Chave do agentd exposta pelo editor | uso da Agent API por terceiros | chave no SecretStorage do VS Code ou em `agent.key` `0600`, nunca nas configurações nem no log; `https://` obrigatório fora de loopback | `vscode-extension.test.ts` |
 | Aprovação acidental no editor | ação sem consentimento | só o botão **Permitir** envia `allow`; fechar a notificação não decide e o agentd nega ao expirar; cada aprovação é decidida uma vez | `vscode-extension.test.ts` |
+| Máquina B com Windows: segredo legível por outra conta | token ou chave lidos por outro usuário da máquina | ACL lida por SID com `Get-Acl` (sem depender do idioma); só usuário, SYSTEM e Administradores; falha na leitura recusa; `client:setup --platform windows` remove herança e concede só ao SID do usuário ([ADR-029](../../adr/ADR-029-maquina-b-windows-nativo.md)) | `windows-support.test.ts` |
+| Windows: burlar a proteção do `.git` ou a jail | `.GIT`, `.git.`, `.git::$INDEX_ALLOCATION`, `GIT~1`, junction para fora | `.git` comparado sem diferenciar maiúsculas; componentes com `:`, ponto/espaço final, dispositivo e `~N` recusados; `realpath` nativo; raiz sem diferenciar maiúsculas; link no último componente recusado antes de abrir | `windows-support.test.ts` |
+| Windows: executável plantado no workspace | `git.exe` ou `npm.exe` criado pelo agente rodando no lugar do real (o `spawn` procura antes na pasta atual) | `argv[0]` e o Git resolvidos para caminho absoluto só por diretórios absolutos do `PATH` | `windows-support.test.ts` |
+| Windows: injeção via `cmd.exe` | argumentos do agente interpretados pelo `cmd.exe` (BatBadBut) | nunca `shell: true`; `.cmd`/`.bat` recusados; `npm`/`npx` como `node.exe <script>` | `windows-support.test.ts` |
+| Windows: processos órfãos | comando cancelado continua rodando | `taskkill /T /F` por caminho absoluto encerra a árvore | `windows-support.test.ts` |
 | Protocolo nativo mudar | eventos perdidos ou mal interpretados | matriz certificada com `fail-closed` em produção; contract tests por versão; `provider.event` preserva o desconhecido | `agents-contracts.test.ts` |
 
 ### Risco residual
@@ -161,6 +166,10 @@ confinada, autorizada e aprovada".
 - AGY headless não tem canal de aprovação: o modo `review` equivale a negar o que exigiria
   revisão.
 - `node:sqlite` é experimental no Node 22.
+- Máquina B com Windows: sem `O_NOFOLLOW`, a checagem de link antes de abrir deixa uma janela
+  de corrida (TOCTOU) maior que no POSIX. Arquivos com `~N` no nome ficam inacessíveis ao agente,
+  e programas distribuídos só como `.cmd` não podem ser executados. A checagem de ACL depende do
+  `powershell.exe` do sistema. A validação em Windows real está pendente.
 - A extensão VS Code roda com os privilégios do usuário da máquina B, e o `.vsix` montado por
   script próprio não passa pelas validações do `vsce`. A instalação é manual ("Install from VSIX…").
 - Rate limit, buffer de eventos e aprovações continuam locais a uma instância.

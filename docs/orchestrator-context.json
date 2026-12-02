@@ -1,7 +1,7 @@
 {
   "orchestration_id": "c16a8ea6-06e8-4ec2-bb2c-7ac4cd272dc5",
   "created_at": "2026-07-14T13:35:00Z",
-  "updated_at": "2026-11-13T22:10:00-03:00",
+  "updated_at": "2026-11-13T23:10:00-03:00",
   "mode": "architecture-review+feature-evolution",
   "current_phase": "F6",
   "snapshot_version": "O6-parcial",
@@ -245,7 +245,8 @@
       "ADR-025",
       "ADR-026",
       "ADR-027",
-      "ADR-028"
+      "ADR-028",
+      "ADR-029"
     ]
   },
   "contracts": {
@@ -470,7 +471,13 @@
       "F6-vscode-extension-vsix-instalado-em-vscode-1.142-isolado",
       "F6-vscode-extension-smoke-bundle-cjs-activate-deactivate",
       "F6-check-verde-405-testes-cobertura-92.93-81.34-89.94-89.26",
-      "F6-vscode-extension-links-internos"
+      "F6-vscode-extension-links-internos",
+      "F5-windows-b-lint-typecheck",
+      "F6-windows-b-34-testes-acl-jail-exec-killtree-client-setup-extensao",
+      "F6-windows-b-powershell-parser-pwsh-7.4-setup-e-acl-ok",
+      "F6-windows-b-setup-executado-em-pwsh-com-icacls-e-sid-simulados-utf8-sem-bom",
+      "F6-check-verde-439-testes-cobertura-92.9-81.53-89.92-89.39",
+      "F6-windows-b-links-internos"
     ],
     "gates_failed": [
       "F5-claude-opus-4.7-estrutura-19-de-20",
@@ -481,7 +488,8 @@
       "F6-native-agent-plane-workspace-validacao-real-codex-0.144.6-credencial-local-401",
       "F6-native-agent-plane-workspace-npm-audit-omit-dev-high-preexistente-undici-fast-uri-fastify",
       "F6-client-package-npm-audit-omit-dev-high-preexistente-undici-fast-uri-fastify",
-      "F6-vscode-extension-npm-audit-omit-dev-high-preexistente-undici-fast-uri-fastify-sem-contribuicao-da-devdependency-nova"
+      "F6-vscode-extension-npm-audit-omit-dev-high-preexistente-undici-fast-uri-fastify-sem-contribuicao-da-devdependency-nova",
+      "F6-gateway-integration-teste-de-tempo-sse-menor-que-70ms-instavel-2-de-5-sem-mudanca-no-model-plane"
     ],
     "gates_pending": [
       "F5-claude-gate-real-opus-5.5-opus-5-fable-5.1-pendente",
@@ -491,7 +499,8 @@
       "F6-native-agent-plane-deploy-agentd-no-host-e-nginx",
       "F6-native-agent-plane-worker-real-em-maquina-B",
       "F5-claude-gate-real-fable-5.1-e-opus-5.5-com-max-tokens-64000",
-      "F6-vscode-extension-uso-real-na-maquina-B-com-agentd-real"
+      "F6-vscode-extension-uso-real-na-maquina-B-com-agentd-real",
+      "F6-windows-b-validacao-em-windows-real-acl-jail-npm-taskkill-extensao"
     ],
     "test_results": {
       "files": 16,
@@ -885,6 +894,14 @@
         "mode": "complementar",
         "phase": "F5",
         "timestamp": "2026-11-13T22:10:00-03:00"
+      },
+      {
+        "skill_name": "nenhuma",
+        "source": "-",
+        "reason": "ciclo windows-b coordenado pela autonomous-software-orchestrator sem skill externa mais especializada",
+        "mode": "-",
+        "phase": "F2-F6",
+        "timestamp": "2026-11-13T23:10:00-03:00"
       }
     ]
   },
@@ -1027,6 +1044,57 @@
       "blocos de thinking não são reenviados à Anthropic entre turnos (limitação do formato OpenAI)"
     ],
     "validation": "npm run check verde (405 testes); cobertura 92.93/81.34/89.94/89.26; vsix instalado em VS Code 1.142 isolado; audit high preexistente",
+    "last_stable_snapshot": "O5"
+  },
+  "evolution_windows_b_2026_11_13": {
+    "mode": "feature-evolution",
+    "requirement": "Máquina B com Windows nativo e sem SSH (Workspace Server, azigate-agent, client:setup e extensão VS Code)",
+    "decision": "ADR-029",
+    "security_findings_fixed": [
+      "spawn sem shell no Windows procuraria argv[0] e git na pasta atual (workspace): agora caminho absoluto pelo PATH",
+      ".git protegido diferenciando maiúsculas (Windows e macOS): agora case-insensitive",
+      "componentes Windows (.git., ADS, 8.3, dispositivos) burlariam a proteção do .git",
+      "checagem 0600 inviável no Windows: ACL por SID"
+    ],
+    "traceability": {
+      "code": [
+        "src/workspace/security/windows-acl.ts",
+        "src/workspace/security/local-files.ts",
+        "src/workspace/security/jail.ts",
+        "src/workspace/filesystem/fs-ops.ts",
+        "src/workspace/process/windows-command.ts",
+        "src/workspace/process/kill-tree.ts",
+        "src/workspace/process/process-ops.ts",
+        "src/workspace/git/git-ops.ts",
+        "src/agent-control/workspaces.ts",
+        "src/agentd/client-setup.ts",
+        "src/vscode-extension/workspace-process.ts"
+      ],
+      "tests": [
+        "test/windows-support.test.ts",
+        "test/vscode-extension.test.ts"
+      ],
+      "docs": [
+        "adr/ADR-029-maquina-b-windows-nativo.md",
+        "docs/modules/workspace/",
+        "docs/modules/vscode-extension/",
+        "docs/modules/agents/agent-client.md",
+        "specs/workspace-protocol.md",
+        "docs/security/threat-model.md",
+        "docs/operations/agent-plane.md",
+        "README.md",
+        "CLAUDE.md",
+        "AGENTS.md"
+      ]
+    },
+    "contract_changes": "nenhuma rota; workspace-protocol: invalid_params para componentes Windows, command_not_allowed para .cmd/.bat; .git case-insensitive em todas as plataformas",
+    "known_limitations": [
+      "TOCTOU maior sem O_NOFOLLOW",
+      "nomes com ~N inacessíveis",
+      ".cmd além de npm/npx recusados",
+      "ACL depende do powershell.exe",
+      "sem validação em Windows real"
+    ],
     "last_stable_snapshot": "O5"
   }
 }

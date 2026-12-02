@@ -29,7 +29,8 @@ Painel de agentes do Native Agent Plane do azigate na máquina do projeto (B).
 ## Pré-requisitos
 
 1. Pacote \`azigate-client\` instalado na máquina B (\`npm install -g azigate-client-*.tgz\`).
-2. Bloco do \`npm run -s client:setup\` colado na B (cria \`~/.config/azigate\`).
+2. Bloco do \`npm run -s client:setup\` colado na B (cria \`~/.config/azigate\`; no Windows, gere
+   com \`--platform windows\` e cole no PowerShell, que cria \`%APPDATA%\\azigate\`).
 3. Chave do agentd: \`agent.key\` (0600) do \`client:setup --with-agent-key\` ou o comando
    **Azigate: Definir chave do agentd**, que a guarda no armazenamento seguro do VS Code.
 

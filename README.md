@@ -260,6 +260,11 @@ não chama LLM. Escritas e comandos pedem aprovação (`y/N` no terminal)
 ([ADR-023](adr/ADR-023-worker-remoto-e-isolamento-de-workspace.md),
 [ADR-025](adr/ADR-025-workspace-server-mcp-para-os-tres-agentes.md)).
 
+A máquina B pode ser Linux, macOS ou **Windows nativo**. No Windows, gere a configuração com
+`client:setup --platform windows` (bloco em PowerShell) e use HTTPS até a máquina A, sem SSH
+([ADR-029](adr/ADR-029-maquina-b-windows-nativo.md),
+[runbook](docs/operations/agent-plane.md#máquina-b-com-windows-sem-ssh)).
+
 Quem prefere o editor pode usar a **extensão VS Code** em vez do terminal: gere o pacote em A
 com `npm run pack:vscode` e instale `dist-vscode/azigate-vscode-<versão>.vsix` na B
 (**Install from VSIX…**). O painel **Azigate** inicia o Workspace Server, conversa com Claude,

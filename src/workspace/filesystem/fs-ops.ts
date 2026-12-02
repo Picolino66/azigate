@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, rm, rmdir, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { WorkerRpcError } from '../protocol/protocol.js'
 import { resolveEntry, resolveInside, toRelative } from '../security/jail.js'
 
@@ -41,7 +41,8 @@ function boundedInteger(params: Params, key: string, fallback: number, min: numb
  * programar execução de código em um `git status` posterior. Alterações ali são recusadas.
  */
 function assertNotGitMetadata(root: string, target: string): void {
-  if (toRelative(root, target).split('/').includes('.git')) {
+  // Sem diferenciar maiúsculas: no Windows e no macOS `.GIT` é o mesmo diretório (ADR-029).
+  if (toRelative(root, target).split('/').some((part) => part.toLowerCase() === '.git')) {
     throw new WorkerRpcError('permission_denied', 'Metadados do Git não podem ser alterados pelo agente')
   }
 }
@@ -64,9 +65,27 @@ async function guard<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
+// O Windows não tem O_NOFOLLOW nem O_NONBLOCK (as constantes não existem lá).
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0
+const NON_BLOCK = constants.O_NONBLOCK ?? 0
+
+/**
+ * Sem O_NOFOLLOW no Windows, recusa symlink ou junction no último componente antes de abrir.
+ * A jail já resolveu o caminho; isto estreita a janela de corrida (risco residual no ADR-029).
+ */
+async function assertNotLink(path: string): Promise<void> {
+  if (process.platform !== 'win32') return
+  const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined
+    throw error
+  })
+  if (info?.isSymbolicLink()) throw new WorkerRpcError('path_outside_workspace', 'Symlink recusado')
+}
+
 async function readBounded(path: string, limit: number): Promise<{ content: Buffer; totalBytes: number }> {
+  await assertNotLink(path)
   // O_NONBLOCK evita que um FIFO dentro do workspace trave o worker na abertura.
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  const handle = await open(path, constants.O_RDONLY | NO_FOLLOW | NON_BLOCK)
   try {
     const info = await handle.stat()
     if (!info.isFile()) throw new WorkerRpcError('invalid_params', 'O alvo não é um arquivo')
@@ -80,9 +99,10 @@ async function readBounded(path: string, limit: number): Promise<{ content: Buff
 }
 
 async function writeNoFollow(path: string, content: string): Promise<number> {
+  await assertNotLink(path)
   const handle = await open(
     path,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NO_FOLLOW | NON_BLOCK,
     0o644,
   )
   try {
@@ -151,7 +171,7 @@ export async function findFile(root: string, params: Params): Promise<unknown> {
   const matcher = globToRegExp(pattern)
   const paths: string[] = []
   for await (const entry of walk(root, start)) {
-    const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
+    const name = basename(entry.path)
     if (!matcher.test(name)) continue
     if (paths.length >= maxResults) return { paths, truncated: true }
     paths.push(toRelative(root, entry.path))

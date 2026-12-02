@@ -25,7 +25,8 @@ Programas da máquina do projeto (B) do Native Agent Plane do azigate:
   projeto por MCP. Não chama modelo e não copia o projeto.
 - \`azigate-agent\`: conversa com esses agentes (\`azigate-agent chat claude meu-projeto\`).
 
-Configure com o bloco gerado na máquina A por \`npm run -s client:setup\` e rode:
+Configure com o bloco gerado na máquina A por \`npm run -s client:setup\` (no Windows, com
+\`--platform windows\`, que gera PowerShell) e rode:
 
     azigate-workspace
     azigate-agent chat claude meu-projeto

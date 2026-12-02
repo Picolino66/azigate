@@ -32,9 +32,19 @@ Operação executada dentro da raiz ou erro (`path_outside_workspace`, `permissi
 - Jail: recusa absoluto, `~` e byte nulo; `realpath` do alvo (ou do ancestral existente) precisa
   ficar dentro da raiz; symlink para fora é recusado; `delete` remove o link, nunca o alvo; a
   raiz não pode ser removida.
-- Qualquer alteração em caminho com segmento `.git` é recusada (`permission_denied`).
+- Qualquer alteração em caminho com segmento `.git` é recusada (`permission_denied`), sem
+  diferenciar maiúsculas (`.GIT` também), em qualquer plataforma.
 - `O_NOFOLLOW` e `O_NONBLOCK` ao abrir arquivos; limites de 1 MiB (leitura), 4 MiB (escrita),
   50 000 entradas por varredura.
+- **Windows** ([ADR-029](../../../adr/ADR-029-maquina-b-windows-nativo.md)): `realpath` nativo (junctions, nomes 8.3, grafia real), raiz comparada
+  sem diferenciar maiúsculas, e recusa (`invalid_params`) de componentes com `:` (unidade ou
+  fluxo alternativo), ponto ou espaço final, nomes de dispositivo (`NUL`, `COM1`…), nomes curtos
+  `~N` e caracteres inválidos. Sem `O_NOFOLLOW`, leitura e escrita recusam symlink ou junction
+  no último componente antes de abrir.
+- **Execução no Windows:** `argv[0]` resolvido pelo `PATH` (só diretórios absolutos, nunca a
+  pasta atual) para `.exe`/`.com` em caminho absoluto; `npm`/`npx` rodam como
+  `node.exe <npm-cli.js>`; outros `.cmd`/`.bat` recebem `command_not_allowed`. O Git usa a
+  mesma resolução. A árvore de processos é encerrada com `taskkill /T /F`.
 - Git sem fsmonitor, hooks, diff externo e textconv, e com `GIT_CEILING_DIRECTORIES`.
 - Execução desligada por padrão; ligada, só `argv` sem shell, allowlist opcional de `argv[0]`,
   ambiente mínimo, timeout, saída limitada e até 4 processos longos. Um programa permitido roda

@@ -37,7 +37,8 @@ Há um cliente equivalente para o editor: a [extensão VS Code](../vscode-extens
 [--effort e] [--mode review|acceptEdits|plan] [--resume agt_…] [--keep] [--reasoning]`,
 `azigate-agent providers`, `azigate-agent workers`. URL: `AZIGATE_AGENT_URL` → `agent.json` da
 pasta local → `http://127.0.0.1:3100`. Chave: `AZIGATE_AGENT_KEY_FILE` → `AZIGATE_AGENT_KEY` →
-`agent.key` da pasta local. Arquivos de chave precisam ser `0600`.
+`agent.key` da pasta local (`~/.config/azigate` ou `%APPDATA%\azigate` no Windows). Arquivos de
+chave precisam ser `0600` (no Windows, ACL só do usuário, [ADR-029](../../../adr/ADR-029-maquina-b-windows-nativo.md)).
 
 ## Saída
 

@@ -100,6 +100,7 @@
 - [ADR-026 — catálogo e efforts Codex atualizados](../adr/ADR-026-catalogo-codex.md)
 - [ADR-027 — catálogo Claude espelha o seletor e `max_tokens` padrão de 64000](../adr/ADR-027-catalogo-claude-espelha-seletor.md)
 - [ADR-028 — extensão VS Code como cliente do Native Agent Plane na máquina B](../adr/ADR-028-extensao-vscode-maquina-b.md)
+- [ADR-029 — máquina B com Windows nativo](../adr/ADR-029-maquina-b-windows-nativo.md)
 
 ## Regra de sincronização
 
