@@ -5,7 +5,7 @@ import type { GatewayMetrics } from '../observability/metrics.js'
 import type { OpenAiChunk, StreamState, TranslatedStreamStep } from '../translation/state.js'
 import { ClientAbortedError, GatewayError } from '../upstream/errors.js'
 import { ProviderUpstreamError } from './http-errors.js'
-import { retryAfterSeconds } from './http-retry.js'
+import { providerRetryAfterSeconds } from './http-retry.js'
 import { readSseEvents } from './sse-reader.js'
 
 export interface ProviderExchange {
@@ -99,6 +99,8 @@ export interface RunProviderCompletionInput<TEvent> {
   isEvent: (value: unknown) => value is TEvent
   translateEvent: (event: TEvent, state: StreamState) => TranslatedStreamStep
   observeUsage: (request: FastifyRequest, usage: OpenAiChunk['usage']) => void
+  // Chamado só quando o fornecedor encerrou a resposta com evento terminal de sucesso.
+  onComplete?: (state: StreamState) => void
 }
 
 export async function runProviderCompletion<TEvent>(input: RunProviderCompletionInput<TEvent>): Promise<void> {
@@ -124,7 +126,7 @@ export async function runProviderCompletion<TEvent>(input: RunProviderCompletion
       throw new ProviderUpstreamError(
         provider,
         exchange.response.status,
-        retryAfterSeconds(exchange.response.headers.get('retry-after')),
+        providerRetryAfterSeconds(exchange.response.headers),
       )
     }
     const body = exchange.response.body as unknown as ReadableStream<Uint8Array> | null
@@ -134,6 +136,7 @@ export async function runProviderCompletion<TEvent>(input: RunProviderCompletion
     const chunks: OpenAiChunk[] = []
     let lastUsage: OpenAiChunk['usage']
     let errored = false
+    let finished = false
 
     for await (const raw of readSseEvents(body)) {
       let parsed: unknown
@@ -168,8 +171,14 @@ export async function runProviderCompletion<TEvent>(input: RunProviderCompletion
       } else {
         chunks.push(...step.chunks)
       }
-      if (step.done) break
+      if (step.done) {
+        finished = true
+        break
+      }
     }
+    // Stream encerrado sem evento terminal (conexão cortada, `response.failed` não
+    // reconhecido, proxy intermediário): é falha, nunca uma resposta vazia com `[DONE]`.
+    if (!finished) errored = true
 
     if (lastUsage !== undefined) input.observeUsage(request, lastUsage)
 
@@ -180,6 +189,8 @@ export async function runProviderCompletion<TEvent>(input: RunProviderCompletion
       }
       throw new ProviderUpstreamError(provider, 502)
     }
+
+    input.onComplete?.(state)
 
     if (wantsStream) {
       if (!started) startStream()

@@ -1,12 +1,15 @@
+import { gzipSync } from 'node:zlib'
 import { Agent, fetch, type Response } from 'undici'
 import { ClientAbortedError } from '../upstream/errors.js'
 import { ProviderConnectionError, ProviderTimeoutError } from './http-errors.js'
-import { parseRetryAfter, RETRYABLE_STATUSES, wait } from './http-retry.js'
+import { providerRetryAfterMs, RETRYABLE_STATUSES, wait } from './http-retry.js'
 import type { TokenManager } from './oauth/token-store.js'
 
 const PROVIDER = 'anthropic'
 const ANTHROPIC_VERSION = '2023-06-01'
 const ANTHROPIC_BETA = 'oauth-2025-04-20,claude-code-20250219'
+// Abaixo disso o ganho da compressão não compensa o custo.
+const GZIP_MIN_BYTES = 4096
 
 export interface AnthropicClientConfig {
   baseUrl: string
@@ -14,6 +17,7 @@ export interface AnthropicClientConfig {
   requestTimeoutMs: number
   maxRetries: number
   retryMaxDelayMs: number
+  gzipRequests?: boolean
 }
 
 export interface AnthropicRequestInput {
@@ -61,6 +65,13 @@ export class AnthropicClient {
     }
 
     const url = `${this.config.baseUrl.replace(/\/+$/u, '')}/v1/messages`
+    // Corpo comprimido só quando ligado e quando encolhe de fato. A Messages API aceita
+    // apenas gzip; um `415` desliga a compressão para as tentativas seguintes.
+    let compressed: Buffer | undefined
+    if (this.config.gzipRequests === true && Buffer.byteLength(input.body) >= GZIP_MIN_BYTES) {
+      const candidate = gzipSync(input.body)
+      if (candidate.byteLength < Buffer.byteLength(input.body)) compressed = candidate
+    }
     let attempt = 0
     try {
       while (true) {
@@ -80,15 +91,22 @@ export class AnthropicClient {
             'anthropic-beta': ANTHROPIC_BETA,
             'x-app': 'cli',
             'x-request-id': input.requestId,
+            ...(compressed === undefined ? {} : { 'content-encoding': 'gzip' }),
           },
-          body: input.body,
+          body: compressed ?? input.body,
         })
+
+        if (response.status === 415 && compressed !== undefined) {
+          await response.body?.cancel()
+          compressed = undefined
+          continue
+        }
 
         if (!RETRYABLE_STATUSES.has(response.status) || attempt >= this.config.maxRetries) {
           return { response, didTimeout: () => timedOut, dispose }
         }
 
-        const retryAfter = parseRetryAfter(response.headers.get('retry-after'))
+        const retryAfter = providerRetryAfterMs(response.headers)
         if (retryAfter !== undefined && retryAfter > this.config.retryMaxDelayMs) {
           return { response, didTimeout: () => timedOut, dispose }
         }

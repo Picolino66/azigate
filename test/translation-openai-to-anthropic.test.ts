@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatBody } from '../src/types.js'
-import { translateOpenAiToAnthropic } from '../src/translation/openai-to-anthropic.js'
+import {
+  translateOpenAiToAnthropic as translateWithCache,
+  type OpenAiToAnthropicOptions,
+} from '../src/translation/openai-to-anthropic.js'
+
+// Estes testes cobrem a forma do corpo; o cache de prompt automático tem testes próprios
+// em translation-claude-parity.test.ts.
+function translateOpenAiToAnthropic(chat: ChatBody, options: OpenAiToAnthropicOptions) {
+  return translateWithCache(chat, { promptCache: false, ...options })
+}
 
 function body(overrides: Partial<ChatBody> = {}): ChatBody {
   return {

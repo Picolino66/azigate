@@ -17,7 +17,23 @@ export interface StreamState {
   toolCallsByKey: Map<string, ToolCallTrack>
   toolCallSeen: boolean
   inputTokens?: number
+  cacheReadTokens?: number
+  cacheCreationTokens?: number
   shortNameMap?: ShortNameMapping
+  // Raciocínio opaco devolvido pelo fornecedor numa resposta com tool calls. Fica só em
+  // memória para ser reenviado no turno seguinte (ADR-030); nunca vai para log.
+  replay: ReplayCapture
+}
+
+export interface ReplayCapture {
+  items: Array<Record<string, unknown>>
+  toolCallIds: string[]
+  pendingBlocks: Map<number, Record<string, unknown>>
+}
+
+export function rememberToolCallId(state: StreamState, id: string | undefined): void {
+  if (id === undefined || id.length === 0 || state.replay.toolCallIds.includes(id)) return
+  state.replay.toolCallIds.push(id)
 }
 
 export function createStreamState(
@@ -34,6 +50,7 @@ export function createStreamState(
     nextToolCallIndex: 0,
     toolCallsByKey: new Map(),
     toolCallSeen: false,
+    replay: { items: [], toolCallIds: [], pendingBlocks: new Map() },
     ...(shortNameMap === undefined ? {} : { shortNameMap }),
   }
 }

@@ -1,7 +1,7 @@
 {
   "orchestration_id": "c16a8ea6-06e8-4ec2-bb2c-7ac4cd272dc5",
   "created_at": "2026-07-14T13:35:00Z",
-  "updated_at": "2026-11-13T23:10:00-03:00",
+  "updated_at": "2026-12-14T12:00:00-03:00",
   "mode": "architecture-review+feature-evolution",
   "current_phase": "F6",
   "snapshot_version": "O6-parcial",
@@ -1095,6 +1095,85 @@
       "ACL depende do powershell.exe",
       "sem validação em Windows real"
     ],
+    "last_stable_snapshot": "O5"
+  },
+  "evolution_model_adapters_parity_2026_12_14": {
+    "mode": "feature-evolution",
+    "requirement": "Paridade dos model adapters claude-cli-*/codex-cli-* com o CLIProxyAPI (cache de prompt, replay de raciocínio, casos de borda do protocolo), sem disfarce de cliente",
+    "decision": "ADR-030",
+    "analysis": "tasks/cliproxyapi-gap-analysis.md",
+    "defects_fixed": [
+      "Codex: response.failed/error ignorados viravam resposta vazia com [DONE]; stream sem evento terminal agora é falha (Claude e Codex)",
+      "Codex: mensagens developer descartadas",
+      "Claude: usage e telemetria sem tokens de cache",
+      "Claude: signature_delta criava tool call fantasma",
+      "Codex: stream sem mapa de nomes encurtados devolvia o nome trocado"
+    ],
+    "features": [
+      "cache de prompt automático e passthrough de cache_control no Claude",
+      "replay local de raciocínio (Codex encrypted_content, Claude thinking assinado)",
+      "resultados de ferramenta com imagem nos dois adaptadores",
+      "response_format e max_completion_tokens no Claude",
+      "nomes de ferramenta reversíveis nos dois adaptadores",
+      "normalização de schema oneOf/anyOf de constantes no Codex",
+      "call_id acima de 64 caracteres no Codex",
+      "Retry-After a partir das janelas de cota Claude/Codex",
+      "stop reasons pause_turn e model_context_window_exceeded",
+      "gzip opcional do corpo enviado à Anthropic"
+    ],
+    "rejected": [
+      "disfarce de cliente (cloaking, fingerprint, perfil de dispositivo, user-agent e system prompt do Claude Code)"
+    ],
+    "pending": [
+      "P3: várias contas com cooldown, transporte WebSocket do Codex, endpoints /v1/messages e /v1/responses nativos (exigem ADR)",
+      "validação manual com assinatura real (experiment/test:agents:real) não executada"
+    ],
+    "traceability": {
+      "code": [
+        "src/translation/openai-to-anthropic.ts",
+        "src/translation/anthropic-to-openai.ts",
+        "src/translation/openai-to-responses.ts",
+        "src/translation/responses-to-openai.ts",
+        "src/translation/state.ts",
+        "src/translation/tool-names.ts",
+        "src/translation/tool-schema.ts",
+        "src/providers/reasoning-replay.ts",
+        "src/providers/http-retry.ts",
+        "src/providers/cli-completion.ts",
+        "src/providers/anthropic-client.ts",
+        "src/providers/codex-client.ts",
+        "src/routes/chat.ts",
+        "src/config.ts",
+        "src/app.ts"
+      ],
+      "tests": [
+        "test/translation-claude-parity.test.ts",
+        "test/translation-codex-parity.test.ts",
+        "test/reasoning-replay.test.ts",
+        "test/model-adapters-parity.integration.test.ts",
+        "test/translation-openai-to-anthropic.test.ts",
+        "test/mock-upstream.ts"
+      ],
+      "docs": [
+        "adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md",
+        "specs/gateway-api.md",
+        "specs/openapi.yaml",
+        "docs/modules/providers/",
+        "docs/modules/translation/",
+        "docs/modules/observability/logs.md",
+        "docs/security/threat-model.md",
+        "README.md",
+        ".env.example",
+        "docs/index.md",
+        "tasks/cliproxyapi-gap-analysis.md"
+      ]
+    },
+    "quality_gates": {
+      "npm_run_check": "aprovado (488 testes)",
+      "test_coverage": "aprovado (89,8% linhas, 82,2% branches)",
+      "npm_audit_high": "falhou por fast-uri transitivo do Fastify, pré-existente e fora do escopo"
+    },
+    "contract_changes": "sem rota nova; usage do Claude passa a incluir cache em prompt_tokens; stream truncado vira erro; retry-after a partir das janelas de cota; openapi 3.1.0 documenta max_completion_tokens e response_format",
     "last_stable_snapshot": "O5"
   }
 }

@@ -6,6 +6,7 @@ export interface RecordedRequest {
   url: string
   headers: IncomingHttpHeaders
   body: string
+  rawBody: Buffer
 }
 
 export type MockHandler = (request: RecordedRequest, response: ServerResponse) => void | Promise<void>
@@ -27,11 +28,13 @@ export class MockUpstream {
       const chunks: Buffer[] = []
       request.on('data', (chunk: Buffer) => chunks.push(chunk))
       request.on('end', () => {
+        const rawBody = Buffer.concat(chunks)
         const recorded: RecordedRequest = {
           method: request.method ?? '',
           url: request.url ?? '',
           headers: request.headers,
-          body: Buffer.concat(chunks).toString('utf8'),
+          body: rawBody.toString('utf8'),
+          rawBody,
         }
         this.requests.push(recorded)
         void Promise.resolve(this.handler(recorded, response)).catch(() => {

@@ -35,7 +35,9 @@ nomes de tool encurtados na requisição.
 | `response.output_item.added` (`function_call`) | incrementa índice; emite `delta.tool_calls[{index,id:call_id,function:{name}}]` com o nome original restaurado |
 | `response.function_call_arguments.delta` | `delta.tool_calls[{index,function:{arguments}}]` |
 | `response.function_call_arguments.done` | emite argumentos completos **apenas** se nenhum delta chegou antes |
-| `response.output_item.done` | fallback quando o item nunca foi anunciado por `added` |
+| `response.output_item.done` (`function_call`) | fallback quando o item nunca foi anunciado por `added` |
+| `response.output_item.done` (`reasoning`) | guarda `encrypted_content` para o replay ([ADR-030](../../../adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)); nenhum chunk |
+| `response.failed` / `error` | `done: true, errored: true`, sem chunk |
 | `response.completed` | `finish_reason` (`tool_calls` se houve tool call, senão `stop`) + `usage`; `done: true` |
 | `response.incomplete` | `finish_reason` por `incomplete_details.reason` (`max_output_tokens`→`length`, `content_filter`→`content_filter`, senão `stop`) + `usage`; `done: true` |
 

@@ -13,6 +13,7 @@
 - [Plano rastreável](../tasks/implementation-plan.md)
 - [Plano de confiabilidade de execução CLI](../tasks/cli-execution-reliability-plan.md)
 - [Plano do Native Agent Plane](../tasks/native-agent-plane-plan.md)
+- [Comparação dos model adapters com o CLIProxyAPI](../tasks/cliproxyapi-gap-analysis.md)
 
 ## Módulos
 
@@ -101,6 +102,7 @@
 - [ADR-027 — catálogo Claude espelha o seletor e `max_tokens` padrão de 64000](../adr/ADR-027-catalogo-claude-espelha-seletor.md)
 - [ADR-028 — extensão VS Code como cliente do Native Agent Plane na máquina B](../adr/ADR-028-extensao-vscode-maquina-b.md)
 - [ADR-029 — máquina B com Windows nativo](../adr/ADR-029-maquina-b-windows-nativo.md)
+- [ADR-030 — cache de prompt no Claude e replay de raciocínio](../adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)
 
 ## Regra de sincronização
 

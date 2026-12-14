@@ -29,6 +29,10 @@ export interface AppConfig {
   codexTokenFile: string
   claudeBaseUrl: URL
   claudeTokenFile: string
+  claudePromptCache: boolean
+  claudeGzipRequests: boolean
+  reasoningReplayMaxBytes: number
+  reasoningReplayTtlMs: number
 }
 
 export function readValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
@@ -149,6 +153,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     codexTokenFile: env.CODEX_TOKEN_FILE?.trim() || 'secrets/codex-oauth.json',
     claudeBaseUrl: normalizeBaseUrl('CLAUDE_BASE_URL', env.CLAUDE_BASE_URL?.trim() || 'https://api.anthropic.com', nodeEnv),
     claudeTokenFile: env.CLAUDE_TOKEN_FILE?.trim() || 'secrets/claude-oauth.json',
+    claudePromptCache: boolean(env, 'CLAUDE_PROMPT_CACHE', true),
+    claudeGzipRequests: boolean(env, 'CLAUDE_GZIP_REQUESTS', false),
+    reasoningReplayMaxBytes: integer(env, 'REASONING_REPLAY_MAX_BYTES', 67_108_864, 0, 1_073_741_824),
+    reasoningReplayTtlMs: integer(env, 'REASONING_REPLAY_TTL_SECONDS', 3600, 60, 86_400) * 1000,
   }
 }
 
@@ -180,6 +188,10 @@ export function createTestConfig(overrides: Partial<AppConfig> = {}): AppConfig 
     codexTokenFile: '/tmp/azigate-test-codex-oauth.json',
     claudeBaseUrl: new URL('http://127.0.0.1:9999/'),
     claudeTokenFile: '/tmp/azigate-test-claude-oauth.json',
+    claudePromptCache: true,
+    claudeGzipRequests: false,
+    reasoningReplayMaxBytes: 1_048_576,
+    reasoningReplayTtlMs: 3_600_000,
     ...overrides,
   }
 }

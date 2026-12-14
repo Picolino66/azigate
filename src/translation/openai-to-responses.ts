@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { ChatBody } from '../types.js'
 import type { ShortNameMapping } from './state.js'
+import { normalizeToolSchema } from './tool-schema.js'
+import { buildToolNameMap, declaredToolNames } from './tool-names.js'
 
 export type ResponsesContentPart =
   | { type: 'input_text'; text: string }
@@ -22,13 +24,24 @@ export interface ResponsesFunctionCallItem {
   arguments: string
 }
 
+export type ResponsesToolOutputPart =
+  | { type: 'input_text'; text: string }
+  | { type: 'input_image'; image_url: string }
+
 export interface ResponsesFunctionCallOutputItem {
   type: 'function_call_output'
   call_id: string
-  output: string
+  output: string | ResponsesToolOutputPart[]
 }
 
-export type ResponsesInputItem = ResponsesMessageItem | ResponsesFunctionCallItem | ResponsesFunctionCallOutputItem
+// Item `reasoning` cifrado reinserido pelo replay (ADR-030); opaco para o gateway.
+export type ResponsesReasoningItem = Record<string, unknown> & { type: 'reasoning' }
+
+export type ResponsesInputItem =
+  | ResponsesMessageItem
+  | ResponsesFunctionCallItem
+  | ResponsesFunctionCallOutputItem
+  | ResponsesReasoningItem
 
 export interface ResponsesTool {
   type: 'function'
@@ -62,9 +75,13 @@ export interface ResponsesRequestBody {
   text?: { format: ResponsesTextFormat }
 }
 
+export type ReasoningReplayLookup = (toolCallId: string) => ReadonlyArray<Record<string, unknown>> | undefined
+
 export interface OpenAiToResponsesOptions {
   model: string
   effort?: string
+  // Devolve os itens `reasoning` guardados para um `call_id` emitido antes (ADR-030).
+  reasoningReplay?: ReasoningReplayLookup
 }
 
 // Métricas derivadas do corpo já traduzido. Só contagens e digests: nenhuma delas
@@ -87,37 +104,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-const MAX_TOOL_NAME_LENGTH = 64
+// Mantido pelo nome antigo: o mapa agora também troca caracteres inválidos.
+export const buildShortNameMap = buildToolNameMap
 
-export function buildShortNameMap(names: readonly string[]): ShortNameMapping {
-  const shortToOriginal = new Map<string, string>()
-  const originalToShort = new Map<string, string>()
-  const used = new Set<string>(names.filter((name) => name.length <= MAX_TOOL_NAME_LENGTH))
+// A Responses API limita `call_id` a 64 caracteres. IDs maiores (gerados por outros
+// provedores no mesmo histórico) viram um digest determinístico, igual na chamada e
+// na saída da ferramenta.
+const MAX_CALL_ID_LENGTH = 64
 
-  for (const name of names) {
-    if (name.length <= MAX_TOOL_NAME_LENGTH) continue
-    const prefix = name.startsWith('mcp__') ? 'mcp__' : ''
-    const rest = prefix ? name.slice(prefix.length) : name
-    const lastSeparator = rest.lastIndexOf('__')
-    const lastSegment = lastSeparator >= 0 ? rest.slice(lastSeparator + 2) : rest
-    const separator = '__'
-    const budget = MAX_TOOL_NAME_LENGTH - prefix.length - separator.length - lastSegment.length
-    const head = budget > 0 ? rest.slice(0, budget) : ''
-    let candidate = budget > 0 ? `${prefix}${head}${separator}${lastSegment}` : `${prefix}${lastSegment}`.slice(0, MAX_TOOL_NAME_LENGTH)
-
-    let suffix = 2
-    while (used.has(candidate)) {
-      const suffixText = `_${String(suffix)}`
-      candidate = `${candidate.slice(0, MAX_TOOL_NAME_LENGTH - suffixText.length)}${suffixText}`
-      suffix += 1
-    }
-
-    used.add(candidate)
-    shortToOriginal.set(candidate, name)
-    originalToShort.set(name, candidate)
-  }
-
-  return { shortToOriginal, originalToShort }
+export function normalizeCallId(id: string): string {
+  if (id.length <= MAX_CALL_ID_LENGTH) return id
+  return `call_${createHash('sha256').update(id).digest('hex').slice(0, 48)}`
 }
 
 function extractPlainText(content: unknown): string {
@@ -155,14 +152,32 @@ function convertUserOrAssistantContent(
   })
 }
 
-function convertMessages(messages: unknown[], shortNames: ShortNameMapping): ResponsesInputItem[] {
+function convertToolOutput(content: unknown): string | ResponsesToolOutputPart[] {
+  if (!Array.isArray(content)) return extractPlainText(content)
+  const parts = content.flatMap((part): ResponsesToolOutputPart[] => {
+    if (!isRecord(part)) return []
+    if (part.type === 'text' && typeof part.text === 'string') return [{ type: 'input_text', text: part.text }]
+    if (part.type === 'image_url' && isRecord(part.image_url) && typeof part.image_url.url === 'string') {
+      return [{ type: 'input_image', image_url: part.image_url.url }]
+    }
+    return []
+  })
+  // Sem imagem, a forma textual de sempre: evita mudar o prefixo de cache dos turnos.
+  return parts.some((part) => part.type === 'input_image') ? parts : extractPlainText(content)
+}
+
+function convertMessages(
+  messages: unknown[],
+  shortNames: ShortNameMapping,
+  reasoningReplay: ReasoningReplayLookup | undefined,
+): ResponsesInputItem[] {
   const items: ResponsesInputItem[] = []
 
   for (const raw of messages) {
     if (!isRecord(raw)) continue
     const role = raw.role
 
-    if (role === 'system') {
+    if (role === 'system' || role === 'developer') {
       const content = convertUserOrAssistantContent(raw.content, 'input_text')
       if (content.length > 0) items.push({ type: 'message', role: 'developer', content })
       continue
@@ -179,19 +194,27 @@ function convertMessages(messages: unknown[], shortNames: ShortNameMapping): Res
       if (content.length > 0) items.push({ type: 'message', role: 'assistant', content })
 
       const toolCalls = Array.isArray(raw.tool_calls) ? raw.tool_calls : []
+      let replayed = false
       for (const rawCall of toolCalls) {
         if (!isRecord(rawCall) || !isRecord(rawCall.function) || typeof rawCall.id !== 'string') continue
+        if (!replayed && reasoningReplay) {
+          const reasoning = reasoningReplay(rawCall.id)
+          if (reasoning) {
+            for (const item of reasoning) items.push({ ...item, type: 'reasoning' })
+            replayed = true
+          }
+        }
         const originalName = typeof rawCall.function.name === 'string' ? rawCall.function.name : ''
         const name = shortNames.originalToShort.get(originalName) ?? originalName
         const args = typeof rawCall.function.arguments === 'string' ? rawCall.function.arguments : '{}'
-        items.push({ type: 'function_call', call_id: rawCall.id, name, arguments: args })
+        items.push({ type: 'function_call', call_id: normalizeCallId(rawCall.id), name, arguments: args })
       }
       continue
     }
 
     if (role === 'tool') {
-      const callId = typeof raw.tool_call_id === 'string' ? raw.tool_call_id : ''
-      items.push({ type: 'function_call_output', call_id: callId, output: extractPlainText(raw.content) })
+      const callId = typeof raw.tool_call_id === 'string' ? normalizeCallId(raw.tool_call_id) : ''
+      items.push({ type: 'function_call_output', call_id: callId, output: convertToolOutput(raw.content) })
     }
   }
 
@@ -279,7 +302,7 @@ function convertTools(tools: unknown, shortNames: ShortNameMapping): ResponsesTo
     const originalName = typeof fn.name === 'string' ? fn.name : ''
     const name = shortNames.originalToShort.get(originalName) ?? originalName
     const description = typeof fn.description === 'string' ? fn.description : undefined
-    const parameters = isRecord(fn.parameters) ? fn.parameters : { type: 'object', properties: {} }
+    const parameters = isRecord(fn.parameters) ? normalizeToolSchema(fn.parameters) : { type: 'object', properties: {} }
     const strict = typeof fn.strict === 'boolean' ? fn.strict : undefined
     return {
       type: 'function' as const,
@@ -325,17 +348,13 @@ function convertTextFormat(responseFormat: unknown): { format: ResponsesTextForm
 }
 
 export function translateOpenAiToResponses(body: ChatBody, options: OpenAiToResponsesOptions): TranslatedResponsesRequest {
-  const toolNames = Array.isArray(body.tools)
-    ? body.tools
-        .map((tool) => (isRecord(tool) && isRecord(tool.function) && typeof tool.function.name === 'string' ? tool.function.name : undefined))
-        .filter((name): name is string => name !== undefined)
-    : []
-  const shortNames = buildShortNameMap(toolNames)
+  const toolNames = declaredToolNames(body.tools)
+  const shortNames = buildToolNameMap(toolNames)
 
   const anchor = conversationAnchor(body.messages)
   const promptCacheKey = anchor === undefined ? undefined : buildPromptCacheKey(anchor, toolNames)
 
-  const input = convertMessages(body.messages, shortNames)
+  const input = convertMessages(body.messages, shortNames, options.reasoningReplay)
   const tools = convertTools(body.tools, shortNames)
   const toolChoice = convertToolChoice(body.tool_choice, shortNames)
   const textFormat = convertTextFormat(body.response_format)

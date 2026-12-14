@@ -67,6 +67,12 @@ Alias desabilitado ou sem token OAuth salvo retorna `503 cli_unavailable`; nunca
 - Cada alias Claude seleciona um único modelo completo enviado como `model` no corpo da Messages API.
 - A saída contém texto ou tool calls, nunca ambos. Nome/argumentos são validados; IDs de tool call vêm do provedor (`tool_use.id`/`call_id`).
 - Sem limite fixo de tamanho de transcript: o corpo HTTP geral (`MAX_REQUEST_BODY_BYTES`) e os limites do próprio provedor se aplicam.
+- Nomes de ferramenta com caracteres fora de `[A-Za-z0-9_-]` ou acima de 64 caracteres são trocados por um nome aceito pelo provedor nos dois adaptadores. O cliente sempre recebe de volta o nome original em `tool_calls`.
+- Mensagens `developer` valem como `system` nos dois adaptadores.
+- Resultado de ferramenta (`role: tool`) com partes `image_url` é enviado como imagem ao provedor; sem imagem, segue como texto.
+- Claude: `max_completion_tokens` é aceito e tem precedência sobre `max_tokens`. `response_format: json_schema` vira saída estruturada nativa (`output_config.format`); `json_object` vira instrução de sistema. O Codex já traduzia `json_schema` para `text.format`.
+- Claude: o gateway aplica cache de prompt. Preserva o `cache_control` `ephemeral` do cliente (até 4 marcas) e, sem marca do cliente, marca a última ferramenta, o último bloco de sistema e o último bloco da conversa ([ADR-030](../adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)). No `usage`, `prompt_tokens` inclui os tokens lidos e gravados no cache, e `prompt_tokens_details.cached_tokens` traz os lidos.
+- Codex e Claude: o raciocínio cifrado ou assinado de uma resposta com tool calls fica numa guarda local e volta ao provedor no turno em que o cliente devolve esses `call_id`. O escopo é a credencial do gateway, o provedor e o modelo (ADR-030). O cliente não precisa enviar nada além do histórico normal.
 
 ## Streaming CLI
 
@@ -81,6 +87,11 @@ chega, sem heartbeat nem buffer da resposta inteira. A sequência típica é:
 
 Falha antes do primeiro byte mantém o status HTTP do erro. Falha depois do
 início do stream envia `event: error` com corpo sanitizado e encerra sem `[DONE]`.
+Um stream do provedor que termina sem evento final de sucesso (`message_stop` no
+Claude; `response.completed`/`response.incomplete` no Codex) ou que traz
+`response.failed`/`error` conta como falha: sem stream, vira `502`
+`*_upstream_error`; com stream, vira `event: error` sem `[DONE]`. Nunca vira uma
+resposta vazia de sucesso.
 
 Sem `stream: true`, a resposta é um `chat.completion` único acumulado a partir
 dos mesmos chunks. O gateway negocia SSE com o provedor nos dois casos: o
@@ -113,5 +124,9 @@ API (ADR-019).
 Quando o provedor Codex/Claude responde com `retry-after`, o gateway normaliza o valor
 para segundos inteiros e o devolve no mesmo cabeçalho junto do erro sanitizado. Valor
 ausente ou inválido é descartado — o gateway nunca repassa o texto recebido como veio.
+Sem `retry-after`, o prazo sai das janelas de cota esgotadas informadas pelo provedor:
+`anthropic-ratelimit-unified-*-status: rejected` com o `*-reset` correspondente, ou
+`x-codex-{primary,secondary}-used-percent` em 100 com o `*-reset-after-seconds`. Um prazo
+acima de `RETRY_MAX_DELAY_MS` não gera nova tentativa interna.
 O `429` local (`rate_limit_exceeded`) continua usando o `retry-after` calculado pelo
 próprio limitador.

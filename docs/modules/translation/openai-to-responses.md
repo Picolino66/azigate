@@ -32,12 +32,13 @@ Nenhuma (função pura).
 
 | Origem | Destino em `input[]` |
 | --- | --- |
-| `role:"system"` | item `{type:"message",role:"developer"}` |
+| `role:"system"` ou `"developer"` | item `{type:"message",role:"developer"}` |
 | `role:"user"` texto/multimodal | `content:[{type:"input_text"/"input_image"/"input_file"/"input_audio"}]` |
 | `role:"assistant"` texto | `content:[{type:"output_text",text}]` |
-| `assistant.tool_calls[]` | itens de topo `{type:"function_call",call_id,name,arguments}` |
-| `role:"tool"` | item de topo `{type:"function_call_output",call_id,output}` |
-| `tools[].function` | `{type:"function",name,description,parameters,strict}` achatado |
+| `assistant.tool_calls[]` | itens de topo `{type:"function_call",call_id,name,arguments}`; `call_id` acima de 64 caracteres vira digest determinístico |
+| `assistant.tool_calls[]` com replay guardado | itens `reasoning` cifrados antes do primeiro `function_call` ([ADR-030](../../../adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)) |
+| `role:"tool"` | item de topo `{type:"function_call_output",call_id,output}`; com `image_url`, `output` em partes `input_text`/`input_image` |
+| `tools[].function` | `{type:"function",name,description,parameters,strict}` achatado; nome inválido trocado de forma reversível; `parameters` passa por `normalizeToolSchema` (`oneOf`/`anyOf` de constantes → `enum`) |
 | `response_format.json_schema` | `text.format` (`type`,`name`,`strict`,`schema`) |
 | `tool_choice` | `auto`/`required`/`none` passthrough; função nomeada → `{type:function,name}` achatado |
 

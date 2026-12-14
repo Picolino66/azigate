@@ -1,7 +1,7 @@
 import { Agent, fetch, type Response } from 'undici'
 import { ClientAbortedError } from '../upstream/errors.js'
 import { ProviderConnectionError, ProviderTimeoutError } from './http-errors.js'
-import { parseRetryAfter, RETRYABLE_STATUSES, wait } from './http-retry.js'
+import { providerRetryAfterMs, RETRYABLE_STATUSES, wait } from './http-retry.js'
 import type { TokenManager } from './oauth/token-store.js'
 
 const PROVIDER = 'codex'
@@ -91,7 +91,7 @@ export class CodexClient {
           return { response, retryCount: attempt, didTimeout: () => timedOut, dispose }
         }
 
-        const retryAfter = parseRetryAfter(response.headers.get('retry-after'))
+        const retryAfter = providerRetryAfterMs(response.headers)
         if (retryAfter !== undefined && retryAfter > this.config.retryMaxDelayMs) {
           return { response, retryCount: attempt, didTimeout: () => timedOut, dispose }
         }

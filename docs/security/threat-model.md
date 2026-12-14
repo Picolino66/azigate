@@ -25,6 +25,8 @@ Model Plane.
 - chave do upstream, chaves Bearer do gateway e tokens OAuth (access + refresh) de
   Codex e Claude;
 - prompts, código-fonte, tool arguments, resultados e respostas;
+- raciocínio do modelo guardado em memória para o replay entre turnos (itens `reasoning`
+  cifrados do Codex, blocos `thinking` assinados e legíveis do Claude; ADR-030);
 - repositórios no computador do agente cliente;
 - disponibilidade e cotas dos provedores (upstream, Codex, Claude).
 
@@ -54,6 +56,8 @@ Model Plane.
 | Persistência indevida de conteúdo | exposição após restart | gateway stateless por requisição; nenhum transcript, prompt ou resposta é persistido em disco ou log | revisão de `cli-completion.ts` e observability |
 | Telemetria de usage incorreta | diagnóstico/custo enganoso | tradutores por provedor mapeiam `usage` explicitamente (cache/reasoning como subconjunto ou parcela conforme o provedor) | testes de tradução de usage |
 | Correlação de conversas via `prompt_cache_key` | agrupamento indevido de chamadores distintos no roteamento de cache | chave é digest SHA-256 truncado da âncora da conversa e dos nomes de ferramenta, nunca do conteúdo em claro; jamais registrada em log; omitida quando não há âncora; o cache do fornecedor é escopado à conta OAuth, que já é única por construção (ADR-018, ADR-020) | testes de `prompt_cache_key` em `translation-openai-to-responses` e na integração CLI |
+| Vazamento ou mistura do raciocínio guardado para replay (ADR-030) | uma credencial recebe o raciocínio de outra; raciocínio em log ou disco; memória esgotada | chave por credencial do gateway, provedor, modelo e `call_id`; só memória do processo; TTL e teto em bytes com descarte do menos usado (`0` desliga); só respostas concluídas com sucesso; nunca em log, métrica ou erro | `reasoning-replay.test.ts`, `model-adapters-parity.integration.test.ts` |
+| Resposta truncada aceita como sucesso | agente age sobre resposta vazia ou parcial sem saber da falha | stream sem evento terminal de sucesso, `response.failed` ou `error` viram `502` ou `event: error` sem `[DONE]` | `model-adapters-parity.integration.test.ts` |
 | Vazamento em logs/erros | exposição de secrets e código | sem bodies/prompts/tokens; erros de provedor viram códigos genéricos (`codex_upstream_error`, `anthropic_upstream_error`) sem repassar o corpo bruto do provedor | testes de sanitização e de erro |
 | Buffering/SSE inconsistente | cliente travado ou resposta inválida | upstream byte a byte; Codex/Claude streaming incremental real evento a evento, sem heartbeat artificial | testes dos três regimes SSE |
 | Mudança de contrato das APIs do provedor | falha silenciosa de tradução | Messages/Responses são APIs versionadas e estáveis (ao contrário das flags internas do broker anterior); mudanças de shape são pegas pelos testes de tabela da camada de tradução | suíte `test/translation-*.test.ts` |
@@ -75,7 +79,8 @@ Model Plane.
 - Usar a assinatura de um produto para autenticar um cliente não oficial pode
   conflitar com os termos de uso do fornecedor, mesmo com reprodução de protocolo
   tecnicamente equivalente à da CLI oficial.
-- Rate limit e cache continuam locais a uma instância.
+- Rate limit, cache e a guarda de replay de raciocínio continuam locais a uma instância;
+  com várias réplicas, o replay só funciona quando o mesmo processo atende os turnos.
 - A porcentagem das cotas Claude/Codex aplica pesos não expostos. Tokens lógicos
   não garantem equivalência com a UI do plano.
 - O smoke completo com um cliente OpenAI-compatible real (tools, streaming,

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AziGate
-  version: 3.0.0
+  version: 3.1.0
   description: Gateway OpenAI Compatible para um upstream OpenAI-compatible (DeepSeek por padrão) e aliases Codex/Claude traduzidos para a Responses API e a Messages API nativas.
 paths:
   /health:
@@ -67,6 +67,12 @@ paths:
                 tools: { type: array, items: {} }
                 tool_choice: {}
                 parallel_tool_calls: { type: boolean }
+                max_completion_tokens:
+                  description: Para aliases Claude, limite de saída com precedência sobre max_tokens. Para o upstream, permanece opaco.
+                  type: integer
+                  minimum: 1
+                response_format:
+                  description: Para aliases Claude, json_schema vira saída estruturada nativa e json_object vira instrução de sistema; para aliases Codex, json_schema vira text.format. Para o upstream, permanece opaco.
                 reasoning_effort:
                   description: Para aliases Codex/Claude, formato plano legado com low, medium, high, xhigh ou max; Codex também aceita none conforme o modelo e precedência sobre reasoning.effort. Para o upstream, permanece opaco.
                 reasoning:
@@ -92,7 +98,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '429':
-          description: Rate limit local excedido
+          description: Rate limit local excedido ou cota do provedor Codex/Claude esgotada (retry-after normalizado, inclusive a partir das janelas de cota)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

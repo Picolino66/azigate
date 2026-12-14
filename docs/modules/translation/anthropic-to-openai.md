@@ -27,14 +27,17 @@ Um `AnthropicStreamEvent` desserializado do campo `data:` do SSE, mais o
 
 | Evento Anthropic | Ação |
 | --- | --- |
-| `message_start` | captura `message.id`, `message.model` e `usage.input_tokens`; nenhum chunk |
+| `message_start` | captura `message.id`, `message.model`, `usage.input_tokens`, `cache_read_input_tokens` e `cache_creation_input_tokens`; nenhum chunk |
 | `content_block_start` (`text`) | emite `delta.role:"assistant"` na primeira vez apenas |
-| `content_block_start` (`tool_use`) | abre novo índice; emite `delta.tool_calls[{index,id,type:function,function:{name,arguments:""}}]` |
+| `content_block_start` (`tool_use`) | abre novo índice; emite `delta.tool_calls[{index,id,type:function,function:{name,arguments:""}}]` com o nome original restaurado; guarda o `id` para o replay |
+| `content_block_start` (`thinking`/`redacted_thinking`) | abre bloco pendente para o replay ([ADR-030](../../../adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)); nenhum chunk |
 | `content_block_delta` / `text_delta` | `delta.content` |
 | `content_block_delta` / `input_json_delta` | `delta.tool_calls[{index,function:{arguments:partial}}]` |
-| `content_block_delta` / `thinking_delta` | `delta.reasoning_content` |
-| `content_block_stop` | nenhum chunk |
-| `message_delta` | `stop_reason`→`finish_reason`; `usage.output_tokens` vira chunk de usage separado |
+| `content_block_delta` / `thinking_delta` | `delta.reasoning_content` (e acumula no bloco pendente) |
+| `content_block_delta` / `signature_delta` | acumula a assinatura no bloco pendente; nenhum chunk |
+| `content_block_delta` de outro tipo | ignorado (nunca vira tool call) |
+| `content_block_stop` | guarda o bloco pendente se assinado (ou `redacted_thinking`); nenhum chunk |
+| `message_delta` | `stop_reason`→`finish_reason` (`pause_turn`→`stop`, `model_context_window_exceeded`→`length`); `usage.output_tokens` vira chunk de usage separado, com `prompt_tokens` = input + cache lido + cache gravado e `prompt_tokens_details.cached_tokens` = cache lido |
 | `message_stop` | `done: true`, sem chunk |
 | `error` | `done: true, errored: true`, sem chunk |
 

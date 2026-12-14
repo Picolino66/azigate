@@ -165,6 +165,16 @@ CODEX_TOKEN_FILE=secrets/codex-oauth.json
 CLAUDE_TOKEN_FILE=secrets/claude-oauth.json
 ```
 
+Ajustes opcionais dos adaptadores (padrões no `.env.example`, decisão no
+[ADR-030](adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)):
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `CLAUDE_PROMPT_CACHE` | `true` | Breakpoints automáticos de cache de prompt no Claude quando o cliente não envia `cache_control` |
+| `CLAUDE_GZIP_REQUESTS` | `false` | Comprime com gzip os corpos acima de 4 KiB enviados à Anthropic |
+| `REASONING_REPLAY_MAX_BYTES` | `67108864` | Teto da guarda em memória do raciocínio entre turnos com ferramenta; `0` desliga |
+| `REASONING_REPLAY_TTL_SECONDS` | `3600` | Validade de cada item dessa guarda (60 a 86400) |
+
 Risco aceito e documentado: para o Claude, o gateway não reproduz técnicas de
 "cloaking"/fingerprint que imitam o cliente oficial (ver adendo do ADR-018) — a
 Anthropic pode, em tese, detectar e limitar esse acesso como cliente não-oficial.
