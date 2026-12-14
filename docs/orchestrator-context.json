@@ -190,7 +190,7 @@
       "isolation": "nenhuma (sem subprocesso/sandbox; garantia estrutural)",
       "tests": "Vitest",
       "agent_plane_persistence": "node:sqlite (Node >=22.13)",
-      "websocket": "ws 8.21.3 + @fastify/websocket 11.3.1",
+      "websocket": "ws 8.23.2 + @fastify/websocket 11.3.1",
       "agent_clis": "codex app-server, claude -p stream-json, agy stream-json"
     },
     "integration_contracts": [
@@ -513,7 +513,7 @@
       "functions": 86.11,
       "lines": 88.91
     },
-    "security_report": "npm audit --omit=dev --audit-level=high: FALHA em 23/09/2026 — fast-uri (transitiva) com advisories high GHSA-7p8r-x3mc-p8w7, GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc e GHSA-fph4-wmhf-6fwf; pré-existente, dependências não alteradas pelo INC-2026-09-23; correção pendente",
+    "security_report": "npm audit --omit=dev --audit-level=high: FALHA em 23/09/2026 — fast-uri (transitiva) com advisories high GHSA-7p8r-x3mc-p8w7, GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc e GHSA-fph4-wmhf-6fwf; pré-existente, dependências não alteradas pelo INC-2026-09-23; correção pendente. RESOLVIDO em 14/12/2026: fastify 5.12.9, undici 7.30.5, ws 8.23.2 e fast-uri 3.1.9/4.2.4; npm audit --omit=dev --audit-level=high sem vulnerabilidades",
     "native_agent_plane": {
       "test_results": "24 arquivos, 341 testes verdes (238 anteriores + 103 novos)",
       "coverage_report": {
@@ -1171,9 +1171,36 @@
     "quality_gates": {
       "npm_run_check": "aprovado (488 testes)",
       "test_coverage": "aprovado (89,8% linhas, 82,2% branches)",
-      "npm_audit_high": "falhou por fast-uri transitivo do Fastify, pré-existente e fora do escopo"
+      "npm_audit_high": "falhou no commit 793f4a6; corrigido em seguida pela atualização de dependências (ver security_dependencies_2026_12_14)"
     },
     "contract_changes": "sem rota nova; usage do Claude passa a incluir cache em prompt_tokens; stream truncado vira erro; retry-after a partir das janelas de cota; openapi 3.1.0 documenta max_completion_tokens e response_format",
+    "last_stable_snapshot": "O5"
+  },
+  "security_dependencies_2026_12_14": {
+    "mode": "incident-response",
+    "trigger": "npm audit --omit=dev --audit-level=high falhando (fast-uri, fastify, undici, ws)",
+    "changes": {
+      "fastify": "5.10.0 -> 5.12.9",
+      "undici": "7.28.0 -> 7.30.5",
+      "ws": "8.21.3 -> 8.23.2",
+      "fast-uri (transitiva)": "3.1.4/4.1.1 -> 3.1.9/4.2.4",
+      "eslint (dev)": "10.7.0 -> 10.17.0",
+      "typescript-eslint (dev)": "8.64.0 -> 8.75.0",
+      "vitest (dev)": "4.1.10 -> 4.1.12",
+      "@vitest/coverage-v8 (dev)": "4.1.10 -> 4.1.12",
+      "transitivas (dev)": "lockfile renovado dentro das faixas (cross-spawn, brace-expansion, nanoid, source-map-js, vite, postcss, minimatch)"
+    },
+    "semver": "somente minor/patch; nenhuma mudança de código",
+    "quality_gates": {
+      "npm_ci": "aprovado",
+      "npm_run_check": "aprovado (488 testes)",
+      "test_coverage": "aprovado (89,9% statements, 82,3% branches, 93,3% linhas)",
+      "npm_audit_omit_dev_high": "aprovado (0 vulnerabilidades)",
+      "npm_audit_completo": "aprovado (0 vulnerabilidades, incluindo devDependencies)",
+      "pack_client": "aprovado",
+      "pack_vscode": "aprovado"
+    },
+    "known_limitations": [],
     "last_stable_snapshot": "O5"
   }
 }

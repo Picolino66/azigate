@@ -34,6 +34,10 @@ services:
       CODEX_TOKEN_FILE: ${CODEX_TOKEN_FILE:-/app/secrets/codex-oauth.json}
       CLAUDE_BASE_URL: ${CLAUDE_BASE_URL:-https://api.anthropic.com}
       CLAUDE_TOKEN_FILE: ${CLAUDE_TOKEN_FILE:-/app/secrets/claude-oauth.json}
+      CLAUDE_PROMPT_CACHE: ${CLAUDE_PROMPT_CACHE:-true}
+      CLAUDE_GZIP_REQUESTS: ${CLAUDE_GZIP_REQUESTS:-false}
+      REASONING_REPLAY_MAX_BYTES: ${REASONING_REPLAY_MAX_BYTES:-67108864}
+      REASONING_REPLAY_TTL_SECONDS: ${REASONING_REPLAY_TTL_SECONDS:-3600}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TRUST_PROXY: ${TRUST_PROXY:-true}
     volumes:
