@@ -9,18 +9,21 @@ import type { CodexClient } from '../providers/codex-client.js'
 import { runProviderCompletion } from '../providers/cli-completion.js'
 import { CliUnavailableError } from '../providers/errors.js'
 import { InvalidReasoningEffortError, resolveCliEffort } from '../providers/reasoning-effort.js'
+import type { ReasoningReplayStore, ReplayScope } from '../providers/reasoning-replay.js'
 import { resolveProvider } from '../providers/registry.js'
 import { isAnthropicStreamEvent, translateAnthropicEvent } from '../translation/anthropic-to-openai.js'
 import { translateOpenAiToAnthropic } from '../translation/openai-to-anthropic.js'
 import { translateOpenAiToResponses } from '../translation/openai-to-responses.js'
 import { isResponsesStreamEvent, translateResponsesEvent } from '../translation/responses-to-openai.js'
-import { createStreamState, type OpenAiChunk } from '../translation/state.js'
+import { createStreamState, type OpenAiChunk, type StreamState } from '../translation/state.js'
+import { buildToolNameMap, declaredToolNames } from '../translation/tool-names.js'
 import type { ChatBody } from '../types.js'
 import type { DeepSeekClient } from '../upstream/client.js'
 import { forwardBufferedResponse, forwardStreamingResponse } from '../upstream/response.js'
 
 const LOGGABLE_DEEPSEEK_EFFORTS = new Set(['none', 'low', 'medium', 'high', 'xhigh', 'max'])
-const ANTHROPIC_DEFAULT_MAX_TOKENS = 8192
+// O thinking adaptativo consome max_tokens; com streaming o limite alto não causa timeout.
+const ANTHROPIC_DEFAULT_MAX_TOKENS = 64_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -57,6 +60,13 @@ function observeProviderUsage(request: FastifyRequest, usage: OpenAiChunk['usage
   }
 }
 
+// Guarda o raciocínio opaco de uma resposta que terminou com tool calls, para reenviá-lo
+// no turno em que o cliente devolver esses `call_id` (ADR-030).
+function rememberReasoning(store: ReasoningReplayStore, scope: ReplayScope | undefined, state: StreamState): void {
+  if (!scope || state.replay.items.length === 0 || state.replay.toolCallIds.length === 0) return
+  store.remember(scope, state.replay.toolCallIds, state.replay.items)
+}
+
 export function registerChatRoute(
   app: FastifyInstance,
   config: AppConfig,
@@ -65,6 +75,7 @@ export function registerChatRoute(
   codexClient: CodexClient,
   anthropicClient: AnthropicClient,
   metrics: GatewayMetrics,
+  reasoningReplay: ReasoningReplayStore,
 ): void {
   app.post(
     '/v1/chat/completions',
@@ -139,14 +150,26 @@ export function registerChatRoute(
           return reply.code(400).send(publicError(error.message, 'invalid_reasoning_effort'))
         }
         request.telemetry.effort = effort ?? 'não_aplicável'
+        const credentialId = request.telemetry.credentialId
+        const replayScope: ReplayScope | undefined =
+          credentialId === undefined || !reasoningReplay.enabled
+            ? undefined
+            : { credentialId, provider: selection.provider, model: selection.model }
+        const replayLookup = replayScope === undefined
+          ? undefined
+          : (toolCallId: string) => reasoningReplay.lookup(replayScope, toolCallId)
 
         if (selection.provider === 'claude') {
           request.telemetry.usageObserved = false
+          const toolNames = buildToolNameMap(declaredToolNames(chatBody.tools))
           const anthropicBody = translateOpenAiToAnthropic(chatBody, {
             model: selection.model,
             defaultMaxTokens: ANTHROPIC_DEFAULT_MAX_TOKENS,
-            ...(effort === undefined ? {} : { effort }),
+            ...(effort === undefined || effort === 'none' ? {} : { effort }),
             forcedToolChoice: isClaudeCliModel(selection.model) && claudeAcceptsForcedToolChoice(selection.model),
+            toolNames,
+            promptCache: config.claudePromptCache,
+            ...(replayLookup === undefined ? {} : { thinkingReplay: replayLookup }),
           })
           const exchange = await anthropicClient.request({
             requestId: request.id,
@@ -163,17 +186,25 @@ export function registerChatRoute(
             request,
             reply,
             metrics,
-            createState: () => createStreamState(model, `chatcmpl-${request.id}`),
+            createState: () => createStreamState(model, `chatcmpl-${request.id}`, undefined, toolNames),
             isEvent: isAnthropicStreamEvent,
             translateEvent: translateAnthropicEvent,
             observeUsage: observeProviderUsage,
+            onComplete: (state) => {
+              if (state.cacheReadTokens !== undefined) request.telemetry.cacheReadInputTokens = state.cacheReadTokens
+              if (state.cacheCreationTokens !== undefined) {
+                request.telemetry.cacheCreationInputTokens = state.cacheCreationTokens
+              }
+              rememberReasoning(reasoningReplay, replayScope, state)
+            },
           })
           return
         }
 
-        const { request: responsesBody, metrics: promptMetrics } = translateOpenAiToResponses(chatBody, {
+        const { request: responsesBody, metrics: promptMetrics, shortNames } = translateOpenAiToResponses(chatBody, {
           model: selection.model,
           ...(effort === undefined ? {} : { effort }),
+          ...(replayLookup === undefined ? {} : { reasoningReplay: replayLookup }),
         })
         const serializedBody = JSON.stringify(responsesBody)
         // Registrado antes da chamada: um turno que falhe sem `usage` continua medido
@@ -203,10 +234,11 @@ export function registerChatRoute(
           request,
           reply,
           metrics,
-          createState: () => createStreamState(model, `chatcmpl-${request.id}`),
+          createState: () => createStreamState(model, `chatcmpl-${request.id}`, undefined, shortNames),
           isEvent: isResponsesStreamEvent,
           translateEvent: translateResponsesEvent,
           observeUsage: observeProviderUsage,
+          onComplete: (state) => rememberReasoning(reasoningReplay, replayScope, state),
         })
         return
       } finally {

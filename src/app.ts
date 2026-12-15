@@ -23,6 +23,7 @@ import { FixedWindowRateLimiter } from './security/rate-limiter.js'
 import { DeepSeekClient } from './upstream/client.js'
 import { AnthropicClient } from './providers/anthropic-client.js'
 import { CodexClient } from './providers/codex-client.js'
+import { ReasoningReplayStore } from './providers/reasoning-replay.js'
 import { OAuthRefreshFailedError } from './providers/errors.js'
 import { refreshClaudeToken } from './providers/oauth/claude-oauth.js'
 import { refreshCodexToken } from './providers/oauth/codex-oauth.js'
@@ -87,9 +88,14 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
       requestTimeoutMs: config.requestTimeoutMs,
       maxRetries: config.upstreamMaxRetries,
       retryMaxDelayMs: config.retryMaxDelayMs,
+      gzipRequests: config.claudeGzipRequests,
     },
     claudeTokens,
   )
+  const reasoningReplay = new ReasoningReplayStore({
+    maxBytes: config.reasoningReplayMaxBytes,
+    ttlMs: config.reasoningReplayTtlMs,
+  })
   const models = new ModelsService(config, client)
 
   app.decorateRequest('telemetry')
@@ -240,7 +246,7 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   registerErrorHandler(app)
   registerHealthRoutes(app, config, client)
   registerModelsRoute(app, protectedHook, models)
-  registerChatRoute(app, config, protectedHook, client, codexClient, anthropicClient, metrics)
+  registerChatRoute(app, config, protectedHook, client, codexClient, anthropicClient, metrics, reasoningReplay)
 
   app.setNotFoundHandler((request, reply) => {
     request.telemetry.error = 'RouteNotFound'

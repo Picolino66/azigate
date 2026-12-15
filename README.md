@@ -22,6 +22,16 @@ O serviço **não é um proxy aberto**. A superfície HTTP é fechada e permanec
 limitada a quatro rotas: `GET /health`, `GET /ready`, `GET /v1/models` e
 `POST /v1/chat/completions`.
 
+Opcionalmente, um segundo serviço — o **Native Agent Plane** (`azigate-agentd`) — opera
+Codex, Claude Code e Google Antigravity (AGY) como **agentes completos**, pelo protocolo
+nativo de cada CLI, com sessões, eventos e aprovações. Os três podem trabalhar num projeto que
+continua em outra máquina, servido pelo **Workspace Server** (`azigate-workspace`) via MCP.
+Ele roda em processo, porta e credenciais separados e não altera o gateway de modelos. Veja
+[Agent Plane](#agent-plane-azigate-agentd).
+
+> **Model Plane permite que agentes locais usem modelos remotos. Native Agent Plane permite
+> que agentes remotos completos usem ambientes de execução locais.**
+
 ## Como funciona
 
 O agente cliente roda no seu computador (junto do VS Code e dos repositórios). Ele
@@ -79,7 +89,7 @@ sequenceDiagram
   `usage`, campos futuros e o `[DONE]`. Funciona com qualquer provedor
   OpenAI-compatible (DeepSeek, OpenAI, OpenRouter, Ollama, etc.).
 - **Aliases Codex** (`codex-cli-*`): selecionam modelos GPT fixos via Responses
-  API, com effort normalizado (`max` vira `xhigh`), streaming incremental real e
+  API, com effort validado por modelo, streaming incremental real e
   suporte nativo a multimodal/structured outputs. São *fail-closed* e nunca caem
   automaticamente no upstream.
 - **Aliases Claude** (`claude-cli-*`): selecionam modelos Claude fixos via
@@ -115,7 +125,8 @@ Não é um proxy aberto.
 
 - Linux, macOS ou Windows (WSL2) — o gateway não depende mais de Bubblewrap/user
   namespaces, apenas de rede de saída para os provedores.
-- Node.js `>=20.18.1` para desenvolvimento; a imagem usa Node.js 22.
+- Node.js `>=20.18.1` para desenvolvimento; a imagem usa Node.js 22. O Agent Plane
+  (`azigate-agentd`) exige Node.js `>=22.13`.
 - Docker/Compose e (opcional) Nginx para publicar o gateway.
 - Uma chave do upstream escolhido (DeepSeek, OpenAI, etc.).
 - Para habilitar os aliases Codex/Claude: uma conta com assinatura ativa (ChatGPT
@@ -154,6 +165,16 @@ CODEX_TOKEN_FILE=secrets/codex-oauth.json
 CLAUDE_TOKEN_FILE=secrets/claude-oauth.json
 ```
 
+Ajustes opcionais dos adaptadores (padrões no `.env.example`, decisão no
+[ADR-030](adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)):
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `CLAUDE_PROMPT_CACHE` | `true` | Breakpoints automáticos de cache de prompt no Claude quando o cliente não envia `cache_control` |
+| `CLAUDE_GZIP_REQUESTS` | `false` | Comprime com gzip os corpos acima de 4 KiB enviados à Anthropic |
+| `REASONING_REPLAY_MAX_BYTES` | `67108864` | Teto da guarda em memória do raciocínio entre turnos com ferramenta; `0` desliga |
+| `REASONING_REPLAY_TTL_SECONDS` | `3600` | Validade de cada item dessa guarda (60 a 86400) |
+
 Risco aceito e documentado: para o Claude, o gateway não reproduz técnicas de
 "cloaking"/fingerprint que imitam o cliente oficial (ver adendo do ADR-018) — a
 Anthropic pode, em tese, detectar e limitar esse acesso como cliente não-oficial.
@@ -182,10 +203,11 @@ e defaults no [guia de agentes](docs/operations/openai-compatible-agents.md)):
 | `model` | Provedor | Observação |
 |---|---|---|
 | qualquer ID permitido do upstream | upstream (DeepSeek por padrão) | passthrough |
+| `codex-cli-6-astra` / `-6.1-sol` / `-6.1-terra` / `-6-sol` / `-6-luna` | Codex (Responses API) | GPT-6 Astra / 6.1 Sol / 6.1 Terra / 6 Sol / 6 Luna |
 | `codex-cli-sol` / `-terra` / `-luna` | Codex (Responses API) | GPT-5.6 Sol / Terra / Luna |
 | `codex-cli-5.5` / `codex-cli-5.4` | Codex (Responses API) | GPT-5.5 / GPT-5.4 |
 | `codex-cli` | Codex (Responses API) | sinônimo legado de GPT-5.4 |
-| `claude-cli-opus-5.5` / `-opus-5` / `-fable-5.1` / `-sonnet-5` | Claude (Messages API) | efforts low..max |
+| `claude-cli-opus-5.5` / `-fable-5.1` / `-sonnet-5` | Claude (Messages API) | efforts low..max |
 | `claude-cli-haiku-4.5` | Claude (Messages API) | sem effort |
 | `claude-cli` | Claude (Messages API) | sinônimo de Opus 5.5 |
 
@@ -200,6 +222,72 @@ outputs — sem o limite fixo de transcript nem o regime de heartbeat da arquite
 anterior (ver [ADR-016](adr/ADR-016-substituicao-do-broker-por-adaptadores-http.md)
 e [ADR-017](adr/ADR-017-fim-do-regime-sintetico-de-sse.md)).
 
+## Agent Plane (azigate-agentd)
+
+Para usar Codex, Claude Code e AGY como agentes completos — com as ferramentas, sessões,
+subagentes e permissões deles — sem convertê-los para Chat Completions
+([ADR-022](adr/ADR-022-agent-plane-nativo.md)):
+
+| | Model Plane (`azigate`) | Agent Plane (`azigate-agentd`) |
+|---|---|---|
+| API | `/v1/models`, `/v1/chat/completions` | `/agent/v1/sessions`, turnos, eventos (SSE), aprovações, `WS /native/*` |
+| Quem executa ferramentas | o seu agente, no seu computador | o agente nativo, no workspace escolhido por ID |
+| Credencial | `GATEWAY_API_KEYS` | `AGENT_API_KEYS` (nunca as mesmas) |
+| Login dos fornecedores | OAuth próprio (`npm run login:*`) | o da própria CLI (`codex login`, `claude`, `agy`) |
+| Estado | stateless | metadados de sessão em SQLite; eventos só em memória |
+| Onde roda | container | host (usa o login das CLIs do operador) |
+
+```text
+Model Plane:  Qwen/Cline (B) ──/v1──► Azigate (A) ──► modelos
+Agent Plane:  Claude Code (A) ─┐
+              Codex (A) ───────┼──MCP──► Workspace Server (B) ──► projeto em B
+              AGY (A) ─────────┘
+```
+
+Na máquina A, com as CLIs logadas pelo mesmo usuário, suba o `azigate-agentd`
+(`npm run start:agentd`) e gere o pacote e a configuração da máquina B:
+
+```bash
+npm run pack:client     # dist-client/azigate-client-<versão>.tgz, sem dependências
+npm run -s client:setup -- --worker maquina-b --workspace meu-projeto=/caminho/na/b --exec npm,git --with-agent-key
+```
+
+A máquina B, onde está o projeto, **não precisa do repositório do Azigate**: instale o pacote
+(`npm install -g ./azigate-client-*.tgz`), cole o bloco impresso pelo `client:setup`, suba o
+Workspace Server com `azigate-workspace` e converse com o agente escolhido:
+
+```bash
+azigate-agent chat claude meu-projeto
+azigate-agent chat codex  meu-projeto --effort medium
+azigate-agent chat agy    meu-projeto
+```
+
+O agente roda inteiro em A (sessão, subagentes, permissões) e usa apenas as ferramentas MCP do
+Workspace Server — leitura, busca, escrita, Git e execução por argv — sobre o projeto em B, sem
+cópia do repositório. O Workspace Server conecta de saída (sem porta aberta), expõe só os
+workspaces declarados, protege `.git`, mantém a execução de programas desligada por padrão e
+não chama LLM. Escritas e comandos pedem aprovação (`y/N` no terminal)
+([ADR-023](adr/ADR-023-worker-remoto-e-isolamento-de-workspace.md),
+[ADR-025](adr/ADR-025-workspace-server-mcp-para-os-tres-agentes.md)).
+
+A máquina B pode ser Linux, macOS ou **Windows nativo**. No Windows, gere a configuração com
+`client:setup --platform windows` (bloco em PowerShell) e use HTTPS até a máquina A, sem SSH
+([ADR-029](adr/ADR-029-maquina-b-windows-nativo.md),
+[runbook](docs/operations/agent-plane.md#máquina-b-com-windows-sem-ssh)).
+
+Quem prefere o editor pode usar a **extensão VS Code** em vez do terminal: gere o pacote em A
+com `npm run pack:vscode` e instale `dist-vscode/azigate-vscode-<versão>.vsix` na B
+(**Install from VSIX…**). O painel **Azigate** inicia o Workspace Server, conversa com Claude,
+Codex ou AGY e mostra as aprovações com botões **Permitir**/**Negar**
+([ADR-028](adr/ADR-028-extensao-vscode-maquina-b.md),
+[documentação](docs/modules/vscode-extension/index.md)).
+
+Contrato em [specs/agent-api.md](specs/agent-api.md) e
+[specs/workspace-protocol.md](specs/workspace-protocol.md), tutorial A/B passo a passo em
+[docs/operations/agent-plane.md](docs/operations/agent-plane.md) e módulos em
+[docs/modules/agents/](docs/modules/agents/index.md) e
+[docs/modules/workspace/](docs/modules/workspace/index.md).
+
 ## Desenvolvimento e gates automatizados
 
 ```bash
@@ -209,8 +297,10 @@ npm run test:coverage
 npm audit --omit=dev --audit-level=high
 ```
 
-Os testes usam upstream/Anthropic/Codex falsos (servidores HTTP locais) e nunca
-consomem serviços reais.
+Os testes usam upstream/Anthropic/Codex falsos (servidores HTTP locais) e CLIs de
+agente falsas (`test/fixtures/agents/`), e nunca consomem serviços reais. A validação real
+do Agent Plane é manual e consome cota:
+`AZIGATE_REAL_AGENTS=1 npm run test:agents:real`.
 
 ## Segurança e Nginx
 
@@ -226,9 +316,13 @@ YOLO/auto-approval).
 
 - [Índice docs-first](docs/index.md)
 - [Arquitetura](docs/architecture.md)
-- [Providers](docs/modules/providers/index.md)
+- [Providers do Model Plane](docs/modules/providers/index.md)
+- [Agent Plane](docs/modules/agents/index.md)
+- [Workspace Server](docs/modules/workspace/index.md)
+- [Tutorial A/B do Agent Plane](docs/operations/agent-plane.md)
 - [Camada de tradução](docs/modules/translation/index.md)
 - [Contrato público](specs/gateway-api.md)
+- [Contrato do Agent Plane](specs/agent-api.md)
 - [Threat model](docs/security/threat-model.md)
 
 ## Rollback
@@ -236,3 +330,7 @@ YOLO/auto-approval).
 Desabilite os dois aliases (`ENABLE_CODEX_CLI=false`, `ENABLE_CLAUDE_CLI=false`) e
 recrie o container. O upstream continua funcionando independentemente dos aliases
 Codex/Claude.
+
+Para o Agent Plane, pare o `azigate-agentd` (ou `AGENT_GATEWAY_ENABLED=false`) e o
+`azigate-workspace`, rode `npm run agy:remote -- uninstall` e remova os blocos `/agent/v1/`, `/native/` e `/worker/` do Nginx; o gateway de modelos não
+depende dele.

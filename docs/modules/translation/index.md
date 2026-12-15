@@ -12,9 +12,12 @@ tabela (ver [ADR-016](../../../adr/ADR-016-substituicao-do-broker-por-adaptadore
 ## Localização no código
 
 `src/translation/openai-to-anthropic.ts`, `src/translation/anthropic-to-openai.ts`,
-`src/translation/openai-to-responses.ts`, `src/translation/responses-to-openai.ts`
-e `src/translation/state.ts` (estado compartilhado por stream: índices de tool
-call, id, model, created, mapa de nomes encurtados).
+`src/translation/openai-to-responses.ts`, `src/translation/responses-to-openai.ts`,
+`src/translation/tool-names.ts` (mapa reversível de nomes de ferramenta),
+`src/translation/tool-schema.ts` (normalização do schema das ferramentas do Codex) e
+`src/translation/state.ts` (estado compartilhado por stream: índices de tool call, id,
+model, created, mapa de nomes, tokens de cache e captura do raciocínio para o replay do
+[ADR-030](../../../adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)).
 
 ## Entrada
 
@@ -60,4 +63,6 @@ acumula em um `chat.completion`.
 A camada de tradução não lança erros de rede — ela é pura. Entradas malformadas do
 provedor (evento SSE com `type` desconhecido) são ignoradas pelo driver de
 streaming; falhas de parsing/tradução viram `codex_upstream_error`/
-`anthropic_upstream_error` como defesa em profundidade.
+`anthropic_upstream_error` como defesa em profundidade. Um stream que termina sem
+evento final de sucesso também é falha: o driver nunca fecha com `[DONE]` ou um
+`chat.completion` vazio nesse caso.

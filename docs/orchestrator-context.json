@@ -1,48 +1,71 @@
 {
   "orchestration_id": "c16a8ea6-06e8-4ec2-bb2c-7ac4cd272dc5",
   "created_at": "2026-07-14T13:35:00Z",
-  "updated_at": "2026-09-23T15:00:00-03:00",
-  "mode": "feature-evolution",
-  "current_phase": "F7",
-  "snapshot_version": "O6",
+  "updated_at": "2026-12-14T12:00:00-03:00",
+  "mode": "architecture-review+feature-evolution",
+  "current_phase": "F6",
+  "snapshot_version": "O6-parcial",
   "last_stable_snapshot": "O5",
   "evolution_cycle": {
-    "name": "broker-cli-para-adaptadores-http",
-    "status": "fases-0-a-7-concluidas-check-verde-184-testes-coverage-e-audit-ok-fase-8-aguarda-validacao-manual-do-operador",
-    "reassessed_phases": ["F2", "F3", "F5", "F6", "F7"],
-    "next_snapshot": "pending-translation-layer-e-clientes-http",
-    "spec": "migracao.md",
-    "migration_phases": {
-      "fase-0-decisao-e-adrs": "concluida",
-      "fase-1-camada-de-traducao": "concluida-src-translation-91-a-100-por-cento-cobertura-branches-84-por-cento",
-      "fase-2-clientes-http-oauth": "concluida-oauth-codex-e-claude-sem-cloaking-clientes-http-com-retry-check-verde-300-testes",
-      "fase-3-configuracao": "concluida-codex-claude-base-url-e-token-file-broker-cli-marcados-deprecated-check-verde-302-testes",
-      "fase-4-roteamento": "concluida-chat-ts-despacha-codex-claude-para-clientes-http",
-      "fase-5-streaming": "concluida-streaming-incremental-real-via-cli-completion-ts-sem-heartbeat",
-      "fase-6-remocao-broker": "concluida-src-broker-broker-client-cli-request-openai-response-systemd-apparmor-removidos",
-      "fase-7-documentacao": "concluida-arquitetura-modulos-operacao-seguranca-specs-incidentes-atualizados",
-      "fase-8-validacao-real": "pendente-requer-acao-manual-do-operador"
+    "name": "native-agent-plane-workspace",
+    "spec": "correção de arquitetura fornecida pelo operador em 25/09/2026 (Claude, Codex e AGY na máquina A operando o workspace da máquina B)",
+    "status": "F2-F5-concluidas-F6-check-verde-362-testes-cobertura-88.76-80.69-89.37-92.38-validacao-real-agy-e-claude-ok-codex-bloqueado-por-credencial-local",
+    "reassessed_phases": [
+      "F2",
+      "F3",
+      "F5",
+      "F6"
+    ],
+    "plan": "tasks/native-agent-plane-plan.md (NA-15..NA-19; NA-14 parcialmente resolvida)",
+    "principle": "Model Plane permite que agentes locais usem modelos remotos. Native Agent Plane permite que agentes remotos completos usem ambientes de execução locais.",
+    "decisions": {
+      "workspace_server": "azigate-workspace (alias azigate-worker/start:worker): servidor MCP genérico na máquina B, conexão de saída por WebSocket com canais MCP multiplexados; não chama LLM",
+      "relay": "WorkspaceRelay no agentd: token por sessão via hello, plan e aprovações de Codex/AGY aplicados antes de repassar",
+      "bridge": "azigate-mcp-bridge lê AZIGATE_MCP_SESSION (mcp-session.json 0600); sem sessão expõe zero ferramentas",
+      "claude": "--tools Task,TodoWrite,WebFetch,WebSearch, --strict-mcp-config, --mcp-config por sessão, approvals nativas can_use_tool",
+      "codex": "MCP via -c mcp_servers.azigate_workspace; shell/unified_exec/browser/computer_use desligados; read-only; pedidos nativos negados; exec-server não usado",
+      "agy": "MCP global + agente azigate-workspace com excludeDefaultComponents e 16 regras de permissão; AGY_REMOTE_AUTO_SETUP",
+      "client": "azigate-agent chat <claude|codex|agy> <workspace>",
+      "boundary": "ESLint no-restricted-imports entre planos; Model Plane não movido para src/model-plane",
+      "client_package": "azigate-client: Workspace Server + azigate-agent em arquivo único (esbuild, ws embutido), npm install -g na máquina B; client:setup gera ~/.config/azigate (ADR-025, adendo de 29/09/2026)"
     },
-    "credential_decision": {
-      "decided_by": "dono-do-projeto",
-      "option": "B-oauth-da-assinatura",
-      "adr": "ADR-018",
-      "date": "2026-07-27"
+    "evidence": {
+      "compat_suite": "test/workspace-compat.test.ts: 16 passos idênticos para claude, codex e agy com Workspace Server em outro processo e fixture existente só em B; modo plan",
+      "real_validation": {
+        "agy_1.2.11": "ok: leu fixture de B, criou arquivo em B após aprovação, git status, segundo turno lembrou o código",
+        "claude_2.1.280_sonnet": "ok: mesmas verificações, aprovação nativa can_use_tool",
+        "codex_0.144.6": "bloqueado: sessão inicia e MCP azigate_workspace fica ready, mas turnos falham com 401 da credencial local (codex exec direto falha igual) e o model gpt-6-sol do config.toml do operador não é suportado"
+      },
+      "client_package": "workspace-compat.test.ts roda os 16 passos com o pacote empacotado, configurado pelo bloco do client:setup executado no bash e iniciado sem flags; client-setup.test.ts cobre argumentos, permissões e ordem de configuração"
     }
   },
   "product": {
     "name": "azigate",
     "domain": "gateway OpenAI Compatible multiprovedor para uso pessoal em LAN/VPN",
     "personas": [
-      { "name": "Operador", "goal": "publicar provedores com isolamento e rollback independente" },
-      { "name": "Desenvolvedor Qwen Code", "goal": "receber texto/tool calls e executar alterações somente no PC da VPN" }
+      {
+        "name": "Operador",
+        "goal": "publicar provedores com isolamento e rollback independente"
+      },
+      {
+        "name": "Desenvolvedor Qwen Code",
+        "goal": "receber texto/tool calls e executar alterações somente no PC da VPN"
+      },
+      {
+        "name": "Operador de agentes nativos",
+        "goal": "usar Codex, Claude Code e AGY completos no host A sobre projetos locais ou da maquina B, com aprovacoes e sem expor credenciais"
+      }
     ],
     "business_rules": [
       "o cliente nunca controla URL, path, comando, argv, ambiente ou cwd upstream",
       "DeepSeek, Codex e Claude nunca fazem fallback automático entre si",
       "Qwen Code é o único executor de leitura, shell e edição",
       "credenciais do gateway/DeepSeek e sessões CLI permanecem em processos separados",
-      "DeepSeek continua opaca; CLIs usam somente texto e function tools validados"
+      "DeepSeek continua opaca; CLIs usam somente texto e function tools validados",
+      "Model Plane e Agent Plane sao processos, portas e credenciais separados (ADR-022)",
+      "agentes nativos usam o protocolo da propria CLI e o login oficial; o Azigate nunca toca credenciais das CLIs",
+      "workspace e worker sao escolhidos somente por ID; nunca cwd/path/comando do cliente",
+      "aprovacao so vale com allow explicito do dono; qualquer outro desfecho nega"
     ],
     "mvp_hypothesis": "Qwen Code usa codex-cli como decisor remoto sem expor ou alterar o servidor gateway"
   },
@@ -53,7 +76,11 @@
       "catálogo combinado com degradação parcial",
       "DeepSeek JSON/SSE transparente",
       "Codex e Claude JSON/SSE sintéticos",
-      "protocolo Unix v6 health/execute com modelos/efforts fechados, usage provider-specific e metadados seguros de sessão"
+      "protocolo Unix v6 health/execute com modelos/efforts fechados, usage provider-specific e metadados seguros de sessão",
+      "Agent Plane: sessoes, turnos, eventos SSE com native, cancelamento, aprovacoes, WS nativo somente de saida",
+      "providers nativos codex (app-server), claude (stream-json + controle) e agy (stream-json)",
+      "worker remoto por WebSocket de saida com RPC de arquivos, git e execucao por argv",
+      "Claude sobre workspace remoto via MCP"
     ],
     "non_functional": [
       "Qwen como único executor",
@@ -62,7 +89,10 @@
       "cancelamento do grupo de processo",
       "concorrência global 1 sem fila",
       "timeout 10 minutos, saída 4 MiB por turno e transcript CLI 256 KiB",
-      "sessões CLI efêmeras somente em RAM com TTL, LRU e prefixo semântico exato"
+      "sessões CLI efêmeras somente em RAM com TTL, LRU e prefixo semântico exato",
+      "agentd: Node >=22.13, SQLite so com metadados, eventos em memoria limitados",
+      "subprocessos sem shell, ambiente minimo, grupo de processos, limites de sessao/turno/ociosidade",
+      "matriz de versoes certificadas com fail-closed em producao"
     ],
     "constraints": [
       "uso pessoal single-user em LAN/IP allowlist",
@@ -70,7 +100,7 @@
       "aliases Codex dependem do login existente e de modelos internos fixados por allowlist",
       "Claude é opt-in e usa somente modelos fixados pelo catálogo e pela allowlist",
       "aliases CLI aceitam reasoning_effort ou reasoning.effort; o campo plano tem precedência",
-      "Codex aceita low, medium, high, xhigh ou max, usa medium por padrão e reduz max para xhigh",
+      "Codex usa medium por padrão e valida none, low, medium, high, xhigh e max conforme a matriz do modelo",
       "Claude aceita low, medium, high, xhigh ou max e aplica a matriz/default do modelo",
       "sem repositório/home completo no servidor ou sandbox",
       "Claude exige .claude.json privado; o original fica read-only no serviço e somente uma cópia efêmera entra na sandbox",
@@ -84,7 +114,11 @@
       "Codex CLI e Claude CLI isolados",
       "testes e gates de viabilidade",
       "Docker/Compose/systemd",
-      "configuração Qwen e documentação"
+      "configuração Qwen e documentação",
+      "azigate-agentd",
+      "azigate-worker",
+      "azigate-mcp-bridge",
+      "providers nativos Codex/Claude/AGY"
     ],
     "excluded": [
       "YOLO/auto-approval",
@@ -92,7 +126,11 @@
       "fallback automático",
       "deploy real",
       "edição do PC da VPN pelo broker",
-      "teste automatizado consumindo provedores reais"
+      "teste automatizado consumindo provedores reais",
+      "AGY com worker remoto (Fase 7 do v2)",
+      "Codex exec-server remoto (Fase 8 do v2)",
+      "endpoint nativo bidirecional",
+      "PostgreSQL/multiplas instancias do agentd"
     ],
     "boundaries": "Somente quatro rotas públicas; DeepSeek em HTTPS fixo e CLIs por Unix socket privado sem ferramentas"
   },
@@ -106,14 +144,30 @@
       "passed": true,
       "post_deploy_model_smokes": {
         "version": "0.144.6",
-        "passed": ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4"],
+        "passed": [
+          "gpt-5.6-sol",
+          "gpt-5.6-terra",
+          "gpt-5.6-luna",
+          "gpt-5.5",
+          "gpt-5.4"
+        ],
         "gpt_5_6_evidence": "1/1 estrutura, 1/1 categoria e zero ferramenta local por modelo no effort medium"
       }
     },
     "claude_gate": {
       "version": "2.1.214",
-      "passed_models": ["claude-fable-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-4-6", "claude-sonnet-4-5"],
-      "failed_models": ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5"],
+      "passed_models": [
+        "claude-fable-5",
+        "claude-sonnet-5",
+        "claude-opus-4-8",
+        "claude-opus-4-6",
+        "claude-sonnet-4-5"
+      ],
+      "failed_models": [
+        "claude-opus-4-7",
+        "claude-sonnet-4-6",
+        "claude-haiku-4-5"
+      ],
       "local_tool_executions": 0,
       "effort_smokes": "Fable 4/4, Sonnet 5 4/4, Opus 4.8 4/4, Opus 4.7 4/4, Opus 4.6 3/3 e Sonnet 4.6 3/3; Sonnet 4.5 e Haiku 4.5 não possuem effort",
       "publication": "somente cinco modelos aprovados; deploy v4 conjunto pendente"
@@ -127,48 +181,137 @@
     ]
   },
   "architecture": {
-    "pattern": "modular-monolith-http-adapters",
+    "pattern": "modular-monolith-http-adapters (Model Plane) + agent-plane-service stateful (azigate-agentd)",
     "tech_stack": {
       "runtime": "Node.js >=20; imagem Node.js 22",
       "language": "TypeScript ESM NodeNext strict",
       "web": "Fastify",
       "http": "Undici",
       "isolation": "nenhuma (sem subprocesso/sandbox; garantia estrutural)",
-      "tests": "Vitest"
+      "tests": "Vitest",
+      "agent_plane_persistence": "node:sqlite (Node >=22.13)",
+      "websocket": "ws 8.23.2 + @fastify/websocket 11.3.1",
+      "agent_clis": "codex app-server, claude -p stream-json, agy stream-json"
     },
     "integration_contracts": [
       "Qwen Code OpenAI Compatible /v1",
       "DeepSeek /models e /chat/completions",
       "Anthropic Messages API /v1/messages (OAuth da assinatura)",
-      "OpenAI Responses API via Codex /backend-api/codex/responses (OAuth da assinatura)"
+      "OpenAI Responses API via Codex /backend-api/codex/responses (OAuth da assinatura)",
+      "Codex app-server JSON-RPC v2 (stdio)",
+      "Claude Code stream-json + control protocol (stdio)",
+      "AGY stream-json headless (stdio)",
+      "azigate-worker protocolo v1 (WebSocket)",
+      "MCP stdio (azigate-mcp-bridge)"
     ],
     "security_model": {
       "authentication": "Bearer gateway; token OAuth da assinatura por adaptador (Codex/Claude)",
       "authorization": "IP/model/tool allowlists e aliases reservados",
       "secrets": "gateway/upstream/Codex/Claude com credenciais separadas; token OAuth em arquivo 0600",
       "ssrf": "todos os adaptadores com paths fixos; nenhum aceita URL/path do cliente",
-      "execution": "agente cliente único executor; gateway nunca executa ferramentas nem subprocessos"
+      "execution": "agente cliente único executor; gateway nunca executa ferramentas nem subprocessos",
+      "agent_plane": {
+        "authentication": "AGENT_API_KEYS disjuntas; token HMAC de worker com escopo e expiracao; token de capacidade MCP por sessao",
+        "authorization": "recursos por credencial (404 para outras); workspace por ID; modo plan so leitura; aprovacoes explicitas",
+        "execution": "agente nativo confinado ao workspace; nunca modos sem permissao; worker com jail realpath, .git protegido, git endurecido, exec desligado por padrao",
+        "data": "SQLite so metadados; eventos e aprovacoes em memoria; logs sem conteudo"
+      }
     },
-    "adrs": ["ADR-001", "ADR-002", "ADR-003", "ADR-004", "ADR-005", "ADR-006", "ADR-007", "ADR-008", "ADR-009", "ADR-010", "ADR-011", "ADR-012", "ADR-013", "ADR-014", "ADR-015", "ADR-016", "ADR-017", "ADR-018", "ADR-019", "ADR-020", "ADR-021"]
+    "adrs": [
+      "ADR-001",
+      "ADR-002",
+      "ADR-003",
+      "ADR-004",
+      "ADR-005",
+      "ADR-006",
+      "ADR-007",
+      "ADR-008",
+      "ADR-009",
+      "ADR-010",
+      "ADR-011",
+      "ADR-012",
+      "ADR-013",
+      "ADR-014",
+      "ADR-015",
+      "ADR-016",
+      "ADR-017",
+      "ADR-018",
+      "ADR-019",
+      "ADR-020",
+      "ADR-021",
+      "ADR-022",
+      "ADR-023",
+      "ADR-024",
+      "ADR-025",
+      "ADR-026",
+      "ADR-027",
+      "ADR-028",
+      "ADR-029"
+    ]
   },
   "contracts": {
     "api_version": "v1",
     "api_spec": "specs/openapi.yaml",
-    "consistency_model": "gateway HTTP totalmente stateless; nenhuma sessão entre requisições",
+    "consistency_model": "gateway HTTP totalmente stateless; nenhuma sessão entre requisições; Agent Plane: sessoes com metadados persistidos localmente (SQLite, instancia unica), eventos/aprovacoes em memoria",
     "schemas": [
       "payload DeepSeek aberto com validação mínima",
       "payload Codex/Claude traduzido em código puro (src/translation/) para o formato nativo de cada provedor",
       "lista OpenAI de modelos combinada"
-    ]
+    ],
+    "agent_api": {
+      "version": "agent/v1",
+      "spec": "specs/agent-api.md",
+      "openapi": "specs/agent-openapi.yaml",
+      "worker_protocol": "specs/workspace-protocol.md (v1)"
+    }
   },
   "engineering": {
     "module_map": {
-      "edge": ["config", "auth", "rate-limit", "routes"],
-      "providers": ["registry", "deepseek-upstream", "anthropic-client", "codex-client", "oauth", "reasoning-effort", "cli-completion", "sse-reader"],
-      "translation": ["openai-to-anthropic", "anthropic-to-openai", "openai-to-responses", "responses-to-openai", "state"],
-      "operations": ["Docker", "Compose", "Nginx"]
+      "edge": [
+        "config",
+        "auth",
+        "rate-limit",
+        "routes"
+      ],
+      "providers": [
+        "registry",
+        "deepseek-upstream",
+        "anthropic-client",
+        "codex-client",
+        "oauth",
+        "reasoning-effort",
+        "cli-completion",
+        "sse-reader"
+      ],
+      "translation": [
+        "openai-to-anthropic",
+        "anthropic-to-openai",
+        "openai-to-responses",
+        "responses-to-openai",
+        "state"
+      ],
+      "operations": [
+        "Docker",
+        "Compose",
+        "Nginx"
+      ],
+      "agent_plane": [
+        "agents/core",
+        "agents/codex",
+        "agents/claude",
+        "agents/agy",
+        "agent-control",
+        "agentd",
+        "worker",
+        "worker-protocol",
+        "mcp-bridge"
+      ]
     },
-    "backlog": ["GW-01..GW-10", "MP-01..MP-15"],
+    "backlog": [
+      "GW-01..GW-10",
+      "MP-01..MP-15",
+      "NA-01..NA-14"
+    ],
     "test_coverage_thresholds": {
       "statements": 80,
       "branches": 70,
@@ -177,19 +320,43 @@
     }
   },
   "agentic": {
-    "project_structure": { "docs": true, "specs": true, "tasks": true, "skills": true, "agents": true, "adr": true },
+    "project_structure": {
+      "docs": true,
+      "specs": true,
+      "tasks": true,
+      "skills": true,
+      "agents": true,
+      "adr": true
+    },
     "docs_map": {
       "architecture": "docs/architecture.md",
       "providers": "docs/modules/providers/index.md",
       "translation": "docs/modules/translation/index.md",
       "security": "docs/security/threat-model.md",
-      "qwen_operations": "docs/operations/qwen-code.md"
+      "qwen_operations": "docs/operations/qwen-code.md",
+      "agent_plane": "docs/modules/agents/index.md",
+      "agent_plane_operations": "docs/operations/agent-plane.md"
     },
-    "specs_map": { "gateway": "specs/gateway-api.md", "openapi": "specs/openapi.yaml" },
-    "tasks_workflow": { "plan": "tasks/implementation-plan.md" },
-    "agents_map": { "ownership": "agents/README.md" },
-    "skills_map": { "activated": "skills/README.md" },
-    "traceability_rules": ["requisito -> ADR/spec -> arquivo -> teste/gate -> evidência operacional"]
+    "specs_map": {
+      "gateway": "specs/gateway-api.md",
+      "openapi": "specs/openapi.yaml",
+      "agent_api": "specs/agent-api.md",
+      "agent_openapi": "specs/agent-openapi.yaml",
+      "worker_protocol": "specs/workspace-protocol.md"
+    },
+    "tasks_workflow": {
+      "plan": "tasks/implementation-plan.md",
+      "native_agent_plane": "tasks/native-agent-plane-plan.md"
+    },
+    "agents_map": {
+      "ownership": "agents/README.md"
+    },
+    "skills_map": {
+      "activated": "skills/README.md"
+    },
+    "traceability_rules": [
+      "requisito -> ADR/spec -> arquivo -> teste/gate -> evidência operacional"
+    ]
   },
   "quality": {
     "gates_passed": [
@@ -270,18 +437,104 @@
       "F7-oauth-refresh-diagnostico-links-internos-10-arquivos",
       "F7-catalogo-claude-geracao-5-check-238-testes",
       "F7-catalogo-claude-geracao-5-cobertura-acima-dos-limiares",
-      "F7-catalogo-claude-geracao-5-links-internos-18-arquivos"
+      "F7-catalogo-claude-geracao-5-links-internos-18-arquivos",
+      "F2-native-agent-plane-ADR-022-023-024",
+      "F3-native-agent-plane-contratos-agent-api-openapi-worker-protocol",
+      "F4-native-agent-plane-plano-NA-01-a-NA-14",
+      "F5-native-agent-plane-check-lint-typecheck-341-testes-build",
+      "F5-native-agent-plane-cobertura-89.35-81.31-89.5-92.89",
+      "F5-native-agent-plane-contract-tests-codex-0.144.6-claude-2.1.280-agy-1.2.10-1.2.11",
+      "F6-native-agent-plane-revisao-seguranca-4-endurecimentos-com-regressao",
+      "F6-native-agent-plane-links-internos-202-links-0-problemas",
+      "F6-native-agent-plane-docker-build-e-compose-config",
+      "F6-native-agent-plane-nginx-t-em-container",
+      "F6-native-agent-plane-systemd-analyze-verify",
+      "F6-native-agent-plane-smoke-real-sem-cota-health-3-providers-handshake-claude-local-e-remoto",
+      "F6-native-agent-plane-workspace-npm-run-check-lint-typecheck-362-testes-build",
+      "F6-native-agent-plane-workspace-test-coverage-88.76-80.69-89.37-92.38",
+      "F6-native-agent-plane-workspace-suite-comum-16-passos-3-providers",
+      "F6-native-agent-plane-workspace-links-internos-86-arquivos",
+      "F6-native-agent-plane-workspace-docker-compose-config",
+      "F6-native-agent-plane-workspace-validacao-real-agy-1.2.11",
+      "F6-native-agent-plane-workspace-validacao-real-claude-2.1.280",
+      "F6-native-agent-plane-workspace-docker-build",
+      "F6-client-package-npm-run-check-27-arquivos-380-testes",
+      "F6-client-package-test-coverage-88.94-80.97-89.49-92.51",
+      "F6-client-package-suite-comum-com-pacote-empacotado",
+      "F6-client-package-docker-build",
+      "F6-client-package-links-internos",
+      "F5-claude-catalogo-espelha-seletor-opus-5-removido-testes-regressao",
+      "F5-claude-max-tokens-default-64000-teste-regressao",
+      "F5-vscode-extension-lint-typecheck",
+      "F6-vscode-extension-16-testes-incluindo-ponta-a-ponta-com-agentd-e-workspace-server",
+      "F6-vscode-extension-cobertura-controller-97.4-linhas-conexao-100-webview-100",
+      "F6-vscode-extension-vsix-instalado-em-vscode-1.142-isolado",
+      "F6-vscode-extension-smoke-bundle-cjs-activate-deactivate",
+      "F6-check-verde-405-testes-cobertura-92.93-81.34-89.94-89.26",
+      "F6-vscode-extension-links-internos",
+      "F5-windows-b-lint-typecheck",
+      "F6-windows-b-34-testes-acl-jail-exec-killtree-client-setup-extensao",
+      "F6-windows-b-powershell-parser-pwsh-7.4-setup-e-acl-ok",
+      "F6-windows-b-setup-executado-em-pwsh-com-icacls-e-sid-simulados-utf8-sem-bom",
+      "F6-check-verde-439-testes-cobertura-92.9-81.53-89.92-89.39",
+      "F6-windows-b-links-internos"
     ],
     "gates_failed": [
       "F5-claude-opus-4.7-estrutura-19-de-20",
       "F5-claude-sonnet-4.6-estrutura-18-de-20",
       "F5-claude-haiku-4.5-estrutura-19-de-20-categoria-11-de-20",
-      "F7-oauth-refresh-diagnostico-audit-fast-uri-high-preexistente"
+      "F7-oauth-refresh-diagnostico-audit-fast-uri-high-preexistente",
+      "F6-native-agent-plane-audit-high-preexistente-fast-uri-undici-fastify-identico-ao-HEAD-sem-contribuicao-das-dependencias-novas",
+      "F6-native-agent-plane-workspace-validacao-real-codex-0.144.6-credencial-local-401",
+      "F6-native-agent-plane-workspace-npm-audit-omit-dev-high-preexistente-undici-fast-uri-fastify",
+      "F6-client-package-npm-audit-omit-dev-high-preexistente-undici-fast-uri-fastify",
+      "F6-vscode-extension-npm-audit-omit-dev-high-preexistente-undici-fast-uri-fastify-sem-contribuicao-da-devdependency-nova",
+      "F6-gateway-integration-teste-de-tempo-sse-menor-que-70ms-instavel-2-de-5-sem-mudanca-no-model-plane"
     ],
-    "gates_pending": ["F5-claude-gate-real-opus-5.5-opus-5-fable-5.1-pendente", "F8-smoke-real-cliente-openai-compatible-codex-claude-tools-streaming-multiturn", "F8-validar-risco-deteccao-cliente-nao-oficial-anthropic-sem-cloaking"],
-    "test_results": { "files": 16, "tests_passed": 238, "tests_failed": 0 },
-    "coverage_report": { "statements": 85.88, "branches": 80.14, "functions": 86.11, "lines": 88.91 },
-    "security_report": "npm audit --omit=dev --audit-level=high: FALHA em 23/09/2026 — fast-uri (transitiva) com advisories high GHSA-7p8r-x3mc-p8w7, GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc e GHSA-fph4-wmhf-6fwf; pré-existente, dependências não alteradas pelo INC-2026-09-23; correção pendente"
+    "gates_pending": [
+      "F5-claude-gate-real-opus-5.5-opus-5-fable-5.1-pendente",
+      "F8-smoke-real-cliente-openai-compatible-codex-claude-tools-streaming-multiturn",
+      "F8-validar-risco-deteccao-cliente-nao-oficial-anthropic-sem-cloaking",
+      "F6-native-agent-plane-test-agents-real-com-turnos-reais-(consome-cota-do-operador)",
+      "F6-native-agent-plane-deploy-agentd-no-host-e-nginx",
+      "F6-native-agent-plane-worker-real-em-maquina-B",
+      "F5-claude-gate-real-fable-5.1-e-opus-5.5-com-max-tokens-64000",
+      "F6-vscode-extension-uso-real-na-maquina-B-com-agentd-real",
+      "F6-windows-b-validacao-em-windows-real-acl-jail-npm-taskkill-extensao"
+    ],
+    "test_results": {
+      "files": 16,
+      "tests_passed": 238,
+      "tests_failed": 0
+    },
+    "coverage_report": {
+      "statements": 85.88,
+      "branches": 80.14,
+      "functions": 86.11,
+      "lines": 88.91
+    },
+    "security_report": "npm audit --omit=dev --audit-level=high: FALHA em 23/09/2026 — fast-uri (transitiva) com advisories high GHSA-7p8r-x3mc-p8w7, GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc e GHSA-fph4-wmhf-6fwf; pré-existente, dependências não alteradas pelo INC-2026-09-23; correção pendente. RESOLVIDO em 14/12/2026: fastify 5.12.9, undici 7.30.5, ws 8.23.2 e fast-uri 3.1.9/4.2.4; npm audit --omit=dev --audit-level=high sem vulnerabilidades",
+    "native_agent_plane": {
+      "test_results": "24 arquivos, 341 testes verdes (238 anteriores + 103 novos)",
+      "coverage_report": {
+        "statements": 89.35,
+        "branches": 81.31,
+        "functions": 89.5,
+        "lines": 92.89,
+        "note": "entrypoints de CLI excluidos e cobertos por smoke em subprocesso"
+      },
+      "security_report": "threat model e inventario atualizados; endurecimentos com regressao: O_NONBLOCK contra FIFO, .git imutavel pelo agente, conexao de worker encerrada na expiracao do token, retencao limitada de sessoes historicas"
+    },
+    "native_agent_plane_workspace": {
+      "test_results": "26 arquivos, 362 testes verdes",
+      "coverage_report": {
+        "statements": 88.76,
+        "branches": 80.69,
+        "functions": 89.37,
+        "lines": 92.38
+      },
+      "security_report": "threat model e inventário atualizados: relay, arquivo de sessão da ponte, ponte sem ferramentas fora de sessão, canais MCP limitados, isolamento remoto dos três agentes, configuração global do AGY"
+    }
   },
   "operations": {
     "deployment_record": "broker e gateway v5 implantados pelo operador em 20/07/2026 às 11:11 BRT; Codex atualizou para 0.144.6 às 11:43 e o novo check de catálogo aguarda instalação antes do próximo restart",
@@ -294,7 +547,12 @@
       "broker": "serviço v5 ativo; subprocessos já usam Codex 0.144.6, mas o dist com check de catálogo precisa ser instalado antes de reiniciar",
       "gateway_restart": "container v5 recriado e DeepSeek validada; Sol/Terra/Luna podem permanecer na allowlist"
     },
-    "runbooks": ["docs/installation/linux.md", "docs/operations/qwen-code.md", "docs/operations/openai-compatible-agents.md"],
+    "runbooks": [
+      "docs/installation/linux.md",
+      "docs/operations/qwen-code.md",
+      "docs/operations/openai-compatible-agents.md",
+      "docs/operations/agent-plane.md"
+    ],
     "rollback": "desabilitar aliases e recriar o gateway preserva DeepSeek",
     "slos": [],
     "alerts": [],
@@ -370,8 +628,22 @@
         "cause": "refresh token Claude provavelmente expirado/revogado/rotacionado (arquivo inalterado desde 25/08/2026); o gateway descartava status/código OAuth, mantinha o cache após a falha (novo login exigia restart) e perdia o refresh token rotacionado se a gravação falhasse",
         "evidence": "oauthRefreshStatus/oauthRefreshError sanitizados por allowlist no log; cache descartado na falha; token em memória antes da gravação; resposta pública inalterada; 230 testes verdes",
         "record": "docs/operations/incidents/2026-09-23-oauth-refresh-claude-sem-diagnostico.md"
+      },
+      {
+        "id": "INC-2026-09-25-TESTES-ALTERARAM-CONFIG-REAL-DO-AGY",
+        "severity": "P3",
+        "status": "resolvido",
+        "cause": "a preparação automática do AGY rodou em testes com o binário e o HOME reais e escreveu em ~/.gemini",
+        "recovery": "regras acrescentadas removidas, mcp_config.json restaurado do backup, diretório de agentes removido",
+        "prevention": "test/setup-home.ts dá HOME temporário a todo teste; suíte comum usa AGY falso; integração usa AGY_REMOTE_AUTO_SETUP=false; timestamps da configuração real conferidos após a suíte"
       }
-    ]
+    ],
+    "agent_plane": {
+      "status": "implementado localmente; nao implantado",
+      "unit": "config/systemd/azigate-agentd.service",
+      "nginx": "blocos /agent/v1/, /native/, /worker/v1/connect",
+      "rollback": "parar azigate-agentd e remover blocos do Nginx; Model Plane independente"
+    }
   },
   "orchestration": {
     "external_skills_activated": [
@@ -574,7 +846,361 @@
         "mode": "referência-oficial",
         "phase": "F7",
         "timestamp": "2026-09-23T15:20:00-03:00"
+      },
+      {
+        "skill_name": "autonomous-software-orchestrator",
+        "source": "~/.agents/skills/autonomous-software-orchestrator",
+        "reason": "coordenar o Native Agent Plane do v2.md (feature-evolution F2->F6)",
+        "mode": "coordenadora-principal",
+        "phase": "F2-F6",
+        "timestamp": "2026-09-25T16:30:00-03:00"
+      },
+      {
+        "skill_name": "task-breakdown-engine",
+        "source": "~/.agents/skills/task-breakdown-engine",
+        "reason": "plano rastreavel NA-01..NA-14",
+        "mode": "complementar",
+        "phase": "F4",
+        "timestamp": "2026-09-25T16:30:00-03:00"
+      },
+      {
+        "skill_name": "defensive-security-auditor",
+        "source": "~/.agents/skills/defensive-security-auditor",
+        "reason": "threat model do Agent Plane, inventario de endpoints e revisao que gerou 4 endurecimentos",
+        "mode": "complementar",
+        "phase": "F2-F6",
+        "timestamp": "2026-09-25T16:30:00-03:00"
+      },
+      {
+        "skill_name": "ai-docs-self-healing",
+        "source": "~/.agents/skills/ai-docs-self-healing",
+        "reason": "docs/modules/agents, specs, runbook, arquitetura, indices, CLAUDE.md/AGENTS.md e validacao de links",
+        "mode": "complementar",
+        "phase": "F5-F6",
+        "timestamp": "2026-09-25T16:30:00-03:00"
+      },
+      {
+        "skill_name": "nenhuma",
+        "source": "-",
+        "reason": "ciclo native-agent-plane-workspace coordenado pela autonomous-software-orchestrator sem ativação de skill externa",
+        "mode": "-",
+        "phase": "F2-F6",
+        "timestamp": "2026-09-25T20:30:00-03:00"
+      },
+      {
+        "skill_name": "claude-api",
+        "source": "skill embutida do Claude Code",
+        "reason": "validar catálogo, thinking adaptativo, effort, tool_choice forçado e max_tokens do adaptador claude-cli-* contra a referência atual da Messages API",
+        "mode": "complementar",
+        "phase": "F5",
+        "timestamp": "2026-11-13T22:10:00-03:00"
+      },
+      {
+        "skill_name": "nenhuma",
+        "source": "-",
+        "reason": "ciclo windows-b coordenado pela autonomous-software-orchestrator sem skill externa mais especializada",
+        "mode": "-",
+        "phase": "F2-F6",
+        "timestamp": "2026-11-13T23:10:00-03:00"
       }
     ]
+  },
+  "previous_cycles": [
+    {
+      "name": "broker-cli-para-adaptadores-http",
+      "status": "fases-0-a-7-concluidas-check-verde-184-testes-coverage-e-audit-ok-fase-8-aguarda-validacao-manual-do-operador",
+      "reassessed_phases": [
+        "F2",
+        "F3",
+        "F5",
+        "F6",
+        "F7"
+      ],
+      "next_snapshot": "pending-translation-layer-e-clientes-http",
+      "spec": "migracao.md",
+      "migration_phases": {
+        "fase-0-decisao-e-adrs": "concluida",
+        "fase-1-camada-de-traducao": "concluida-src-translation-91-a-100-por-cento-cobertura-branches-84-por-cento",
+        "fase-2-clientes-http-oauth": "concluida-oauth-codex-e-claude-sem-cloaking-clientes-http-com-retry-check-verde-300-testes",
+        "fase-3-configuracao": "concluida-codex-claude-base-url-e-token-file-broker-cli-marcados-deprecated-check-verde-302-testes",
+        "fase-4-roteamento": "concluida-chat-ts-despacha-codex-claude-para-clientes-http",
+        "fase-5-streaming": "concluida-streaming-incremental-real-via-cli-completion-ts-sem-heartbeat",
+        "fase-6-remocao-broker": "concluida-src-broker-broker-client-cli-request-openai-response-systemd-apparmor-removidos",
+        "fase-7-documentacao": "concluida-arquitetura-modulos-operacao-seguranca-specs-incidentes-atualizados",
+        "fase-8-validacao-real": "pendente-requer-acao-manual-do-operador"
+      },
+      "credential_decision": {
+        "decided_by": "dono-do-projeto",
+        "option": "B-oauth-da-assinatura",
+        "adr": "ADR-018",
+        "date": "2026-07-27"
+      }
+    },
+    {
+      "name": "native-agent-plane",
+      "spec": "v2.md (fornecido pelo operador, fora do versionamento)",
+      "status": "F2-F5-concluidas-F6-parcial-check-verde-341-testes-cobertura-89-81-89-93-deploy-e-validacao-real-pendentes",
+      "reassessed_phases": [
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ],
+      "plan": "tasks/native-agent-plane-plan.md",
+      "v2_phases": {
+        "fase-0-arquitetura": "concluida-ADR-022-ADR-023-ADR-024",
+        "fase-1-agent-core": "concluida-src-agents-core-src-agent-control-src-agentd",
+        "fase-2-agy": "concluida-stream-json-verificado-na-cli-1.2.10-e-1.2.11-step_update-inferido",
+        "fase-3-claude": "concluida-stream-json-e-controle-verificados-na-cli-2.1.280-handshake-real-local-e-remoto-ok",
+        "fase-4-codex": "concluida-app-server-v2-schema-gerado-pela-cli-0.144.6",
+        "fase-5-worker": "concluida-azigate-worker-ws-de-saida-token-hmac-jail",
+        "fase-6-claude-remote-workspace": "concluida-mcp-bridge-socket-unix-0600-token-por-sessao",
+        "fase-7-agy-remote-workspace": "adiada-sem-mcp-por-sessao-nem-aprovacao-headless-ADR-023",
+        "fase-8-codex-exec-server": "adiada-registro-remoto-experimental-e-acoplado-a-identidade-openai-ADR-023"
+      },
+      "evidence": {
+        "cli_versions_probed_without_quota": {
+          "codex": "0.144.6",
+          "claude": "2.1.280",
+          "agy": [
+            "1.2.10",
+            "1.2.11"
+          ]
+        },
+        "agy_autoupdate": "1.2.10->1.2.11 durante o ciclo; detectado como nao certificado e recertificado por sondagem",
+        "real_turns_executed": 0
+      }
+    }
+  ],
+  "evolution_codex_models_2026_11_13": {
+    "mode": "feature-evolution",
+    "requirement": "Adicionar modelos e matriz de efforts Codex fornecidos pelo operador",
+    "decision": "ADR-026",
+    "external_skills": [
+      "ai-docs-self-healing"
+    ],
+    "validation": "npm run check aprovado: lint, typecheck, 386 testes e build; sem validação real da disponibilidade dos modelos",
+    "last_stable_snapshot": "O5"
+  },
+  "evolution_claude_catalog_and_vscode_2026_11_13": {
+    "mode": "feature-evolution",
+    "requirements": [
+      "Catálogo claude-cli-* igual ao seletor da assinatura: Opus 5.5, Fable 5.1, Sonnet 5 e Haiku 4.5",
+      "Corrigir max_tokens padrão do adaptador Anthropic (8192 cortava respostas com thinking em efforts altos)",
+      "Extensão VS Code para a máquina B usar o Native Agent Plane"
+    ],
+    "decisions": [
+      "ADR-027",
+      "ADR-028"
+    ],
+    "traceability": {
+      "ADR-027": {
+        "code": [
+          "src/cli-catalog.ts",
+          "src/routes/chat.ts",
+          "src/observability/log-colors.ts"
+        ],
+        "tests": [
+          "test/providers.test.ts",
+          "test/cli-gateway.integration.test.ts",
+          "test/reasoning-effort.test.ts"
+        ],
+        "docs": [
+          "docs/modules/providers/claude-cli.md",
+          "docs/modules/translation/openai-to-anthropic.md",
+          "specs/gateway-api.md",
+          "docs/operations/openai-compatible-agents.md",
+          "docs/operations/qwen-code.md",
+          "README.md",
+          ".env.example",
+          "settings-qwen.json"
+        ]
+      },
+      "ADR-028": {
+        "code": [
+          "src/vscode-extension/",
+          "tools/vscode-package.ts",
+          "tools/build-vscode.ts",
+          "src/agent-client/settings.ts"
+        ],
+        "tests": [
+          "test/vscode-extension.test.ts"
+        ],
+        "docs": [
+          "docs/modules/vscode-extension/",
+          "docs/security/threat-model.md",
+          "docs/architecture.md",
+          "docs/operations/agent-plane.md",
+          "README.md"
+        ]
+      }
+    },
+    "contract_changes": "nenhuma na Agent API; Model Plane: alias claude-cli-opus-5 passa a 400 invalid_model",
+    "dependencies": "@types/vscode 1.100.0 (devDependency fixada, sem transitivas)",
+    "known_limitations": [
+      "exemplo.json (ignorado pelo git) ainda cita claude-cli-opus-5",
+      "retomada de sessão (--resume) não implementada na extensão",
+      "blocos de thinking não são reenviados à Anthropic entre turnos (limitação do formato OpenAI)"
+    ],
+    "validation": "npm run check verde (405 testes); cobertura 92.93/81.34/89.94/89.26; vsix instalado em VS Code 1.142 isolado; audit high preexistente",
+    "last_stable_snapshot": "O5"
+  },
+  "evolution_windows_b_2026_11_13": {
+    "mode": "feature-evolution",
+    "requirement": "Máquina B com Windows nativo e sem SSH (Workspace Server, azigate-agent, client:setup e extensão VS Code)",
+    "decision": "ADR-029",
+    "security_findings_fixed": [
+      "spawn sem shell no Windows procuraria argv[0] e git na pasta atual (workspace): agora caminho absoluto pelo PATH",
+      ".git protegido diferenciando maiúsculas (Windows e macOS): agora case-insensitive",
+      "componentes Windows (.git., ADS, 8.3, dispositivos) burlariam a proteção do .git",
+      "checagem 0600 inviável no Windows: ACL por SID"
+    ],
+    "traceability": {
+      "code": [
+        "src/workspace/security/windows-acl.ts",
+        "src/workspace/security/local-files.ts",
+        "src/workspace/security/jail.ts",
+        "src/workspace/filesystem/fs-ops.ts",
+        "src/workspace/process/windows-command.ts",
+        "src/workspace/process/kill-tree.ts",
+        "src/workspace/process/process-ops.ts",
+        "src/workspace/git/git-ops.ts",
+        "src/agent-control/workspaces.ts",
+        "src/agentd/client-setup.ts",
+        "src/vscode-extension/workspace-process.ts"
+      ],
+      "tests": [
+        "test/windows-support.test.ts",
+        "test/vscode-extension.test.ts"
+      ],
+      "docs": [
+        "adr/ADR-029-maquina-b-windows-nativo.md",
+        "docs/modules/workspace/",
+        "docs/modules/vscode-extension/",
+        "docs/modules/agents/agent-client.md",
+        "specs/workspace-protocol.md",
+        "docs/security/threat-model.md",
+        "docs/operations/agent-plane.md",
+        "README.md",
+        "CLAUDE.md",
+        "AGENTS.md"
+      ]
+    },
+    "contract_changes": "nenhuma rota; workspace-protocol: invalid_params para componentes Windows, command_not_allowed para .cmd/.bat; .git case-insensitive em todas as plataformas",
+    "known_limitations": [
+      "TOCTOU maior sem O_NOFOLLOW",
+      "nomes com ~N inacessíveis",
+      ".cmd além de npm/npx recusados",
+      "ACL depende do powershell.exe",
+      "sem validação em Windows real"
+    ],
+    "last_stable_snapshot": "O5"
+  },
+  "evolution_model_adapters_parity_2026_12_14": {
+    "mode": "feature-evolution",
+    "requirement": "Paridade dos model adapters claude-cli-*/codex-cli-* com o CLIProxyAPI (cache de prompt, replay de raciocínio, casos de borda do protocolo), sem disfarce de cliente",
+    "decision": "ADR-030",
+    "analysis": "tasks/cliproxyapi-gap-analysis.md",
+    "defects_fixed": [
+      "Codex: response.failed/error ignorados viravam resposta vazia com [DONE]; stream sem evento terminal agora é falha (Claude e Codex)",
+      "Codex: mensagens developer descartadas",
+      "Claude: usage e telemetria sem tokens de cache",
+      "Claude: signature_delta criava tool call fantasma",
+      "Codex: stream sem mapa de nomes encurtados devolvia o nome trocado"
+    ],
+    "features": [
+      "cache de prompt automático e passthrough de cache_control no Claude",
+      "replay local de raciocínio (Codex encrypted_content, Claude thinking assinado)",
+      "resultados de ferramenta com imagem nos dois adaptadores",
+      "response_format e max_completion_tokens no Claude",
+      "nomes de ferramenta reversíveis nos dois adaptadores",
+      "normalização de schema oneOf/anyOf de constantes no Codex",
+      "call_id acima de 64 caracteres no Codex",
+      "Retry-After a partir das janelas de cota Claude/Codex",
+      "stop reasons pause_turn e model_context_window_exceeded",
+      "gzip opcional do corpo enviado à Anthropic"
+    ],
+    "rejected": [
+      "disfarce de cliente (cloaking, fingerprint, perfil de dispositivo, user-agent e system prompt do Claude Code)"
+    ],
+    "pending": [
+      "P3: várias contas com cooldown, transporte WebSocket do Codex, endpoints /v1/messages e /v1/responses nativos (exigem ADR)",
+      "validação manual com assinatura real (experiment/test:agents:real) não executada"
+    ],
+    "traceability": {
+      "code": [
+        "src/translation/openai-to-anthropic.ts",
+        "src/translation/anthropic-to-openai.ts",
+        "src/translation/openai-to-responses.ts",
+        "src/translation/responses-to-openai.ts",
+        "src/translation/state.ts",
+        "src/translation/tool-names.ts",
+        "src/translation/tool-schema.ts",
+        "src/providers/reasoning-replay.ts",
+        "src/providers/http-retry.ts",
+        "src/providers/cli-completion.ts",
+        "src/providers/anthropic-client.ts",
+        "src/providers/codex-client.ts",
+        "src/routes/chat.ts",
+        "src/config.ts",
+        "src/app.ts"
+      ],
+      "tests": [
+        "test/translation-claude-parity.test.ts",
+        "test/translation-codex-parity.test.ts",
+        "test/reasoning-replay.test.ts",
+        "test/model-adapters-parity.integration.test.ts",
+        "test/translation-openai-to-anthropic.test.ts",
+        "test/mock-upstream.ts"
+      ],
+      "docs": [
+        "adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md",
+        "specs/gateway-api.md",
+        "specs/openapi.yaml",
+        "docs/modules/providers/",
+        "docs/modules/translation/",
+        "docs/modules/observability/logs.md",
+        "docs/security/threat-model.md",
+        "README.md",
+        ".env.example",
+        "docs/index.md",
+        "tasks/cliproxyapi-gap-analysis.md"
+      ]
+    },
+    "quality_gates": {
+      "npm_run_check": "aprovado (488 testes)",
+      "test_coverage": "aprovado (89,8% linhas, 82,2% branches)",
+      "npm_audit_high": "falhou no commit 793f4a6; corrigido em seguida pela atualização de dependências (ver security_dependencies_2026_12_14)"
+    },
+    "contract_changes": "sem rota nova; usage do Claude passa a incluir cache em prompt_tokens; stream truncado vira erro; retry-after a partir das janelas de cota; openapi 3.1.0 documenta max_completion_tokens e response_format",
+    "last_stable_snapshot": "O5"
+  },
+  "security_dependencies_2026_12_14": {
+    "mode": "incident-response",
+    "trigger": "npm audit --omit=dev --audit-level=high falhando (fast-uri, fastify, undici, ws)",
+    "changes": {
+      "fastify": "5.10.0 -> 5.12.9",
+      "undici": "7.28.0 -> 7.30.5",
+      "ws": "8.21.3 -> 8.23.2",
+      "fast-uri (transitiva)": "3.1.4/4.1.1 -> 3.1.9/4.2.4",
+      "eslint (dev)": "10.7.0 -> 10.17.0",
+      "typescript-eslint (dev)": "8.64.0 -> 8.75.0",
+      "vitest (dev)": "4.1.10 -> 4.1.12",
+      "@vitest/coverage-v8 (dev)": "4.1.10 -> 4.1.12",
+      "transitivas (dev)": "lockfile renovado dentro das faixas (cross-spawn, brace-expansion, nanoid, source-map-js, vite, postcss, minimatch)"
+    },
+    "semver": "somente minor/patch; nenhuma mudança de código",
+    "quality_gates": {
+      "npm_ci": "aprovado",
+      "npm_run_check": "aprovado (488 testes)",
+      "test_coverage": "aprovado (89,9% statements, 82,3% branches, 93,3% linhas)",
+      "npm_audit_omit_dev_high": "aprovado (0 vulnerabilidades)",
+      "npm_audit_completo": "aprovado (0 vulnerabilidades, incluindo devDependencies)",
+      "pack_client": "aprovado",
+      "pack_vscode": "aprovado"
+    },
+    "known_limitations": [],
+    "last_stable_snapshot": "O5"
   }
 }

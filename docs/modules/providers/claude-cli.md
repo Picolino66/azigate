@@ -1,23 +1,31 @@
 # Provider Claude CLI
 
+> **Model adapter** do Model Plane: `claude-cli-*` usa o modelo Claude pelo gateway, não
+> executa o Claude Code. Para o Claude Code como agente completo (login oficial, sem OAuth
+> próprio), use o provider `claude` do [Agent Plane](../agents/claude-agent.md).
+
 ## Descrição
 
 Aliases Claude que falam diretamente com a **Messages API** da Anthropic
 (`https://api.anthropic.com/v1/messages`), autenticados pela assinatura do
-operador via OAuth — não por API key. Cinco modelos versionados (Opus 5.5, Opus 5,
-Fable 5.1, Sonnet 5 e Haiku 4.5) mais o sinônimo `claude-cli` (Opus 5.5), conforme o
-[ADR-021](../../../adr/ADR-021-catalogo-claude-geracao-5.md).
+operador via OAuth — não por API key. Quatro modelos versionados (Opus 5.5, Fable 5.1,
+Sonnet 5 e Haiku 4.5) mais o sinônimo `claude-cli` (Opus 5.5), espelhando o seletor da
+assinatura, conforme o [ADR-021](../../../adr/ADR-021-catalogo-claude-geracao-5.md) e o
+[ADR-027](../../../adr/ADR-027-catalogo-claude-espelha-seletor.md).
 
 ## Localização no código
 
 `src/providers/anthropic-client.ts`, `src/providers/oauth/claude-oauth.ts`,
 `src/providers/oauth/login-claude.ts`, `src/translation/openai-to-anthropic.ts`,
-`src/translation/anthropic-to-openai.ts` e `src/providers/reasoning-effort.ts`.
+`src/translation/anthropic-to-openai.ts`, `src/translation/tool-names.ts`,
+`src/providers/reasoning-replay.ts`, `src/providers/http-retry.ts` e
+`src/providers/reasoning-effort.ts`.
 
 ## Entrada
 
-Mensagens textuais ou multimodais (imagem, documento), function tools,
-`tool_choice` e `parallel_tool_calls`. O campo público `model` seleciona apenas um
+Mensagens textuais ou multimodais (imagem, documento), function tools (resultados com
+texto e imagem), `tool_choice`, `parallel_tool_calls`, `max_completion_tokens`/`max_tokens`,
+`response_format` e `cache_control` `ephemeral` em partes, mensagens e ferramentas. O campo público `model` seleciona apenas um
 alias fechado; `reasoning_effort` ou `reasoning.effort` aceita `low`, `medium`,
 `high`, `xhigh` ou `max`.
 
@@ -34,13 +42,15 @@ Token OAuth da assinatura salvo em `CLAUDE_TOKEN_FILE` (obtido uma vez com
 
 ## Regras de negócio
 
-- `max_tokens` é obrigatório na Messages API; o gateway aplica um default fixo
-  quando o cliente não o envia.
+- `max_tokens` é obrigatório na Messages API; quando o cliente não o envia, o gateway
+  aplica o default fixo de 64000. O thinking adaptativo consome esse limite, e um valor
+  baixo cortaria a resposta (`finish_reason: length`) em efforts altos; como a negociação
+  é sempre SSE, o limite alto não causa timeout HTTP.
 - Cada alias mapeia para um único `model` completo enviado à API;
   `claude-cli` equivale a Opus 5.5. Alias `claude-cli-*` fora do catálogo recebe
   `400 invalid_model`, sem fallback para o upstream.
 - Omissão ou effort incompatível aplica o padrão do catálogo: `medium` no Opus 5.5
-  e `high` no Opus 5, Fable 5.1 e Sonnet 5. Haiku 4.5 nunca recebe `thinking`.
+  e `high` no Fable 5.1 e no Sonnet 5. Haiku 4.5 nunca recebe `thinking`.
 - Opus 5.5 e Fable 5.1 recusam `tool_choice` forçado: `required` e função nomeada
   são enviados como `{type:auto}`, e `auto`/`none` passam inalterados. Quando `thinking` está ativo, `temperature`
   e `top_p` são omitidos (a API rejeita a combinação em alguns modelos).
@@ -68,6 +78,30 @@ Token OAuth da assinatura salvo em `CLAUDE_TOKEN_FILE` (obtido uma vez com
   `usage` no stream. As métricas de forma do prompt (`promptCacheKey`,
   `prefixFingerprint`, `requestBodyBytes`, `inputItemCount`, `toolCount`,
   `toolSchemaBytes`) existem apenas no adaptador Codex.
+
+- Cache de prompt ([ADR-030](../../../adr/ADR-030-cache-de-prompt-e-replay-de-raciocinio.md)):
+  o `cache_control` do cliente é preservado (até 4 marcas, só `type: ephemeral`) e, sem
+  ele, o gateway marca a última ferramenta, o último bloco de sistema e o último bloco da
+  conversa. `CLAUDE_PROMPT_CACHE=false` desliga as marcas automáticas. O `usage` soma
+  `input_tokens`, `cache_read_input_tokens` e `cache_creation_input_tokens` em
+  `prompt_tokens` e expõe a leitura em `cached_tokens`. A telemetria registra
+  `cacheReadInputTokens` e `cacheCreationInputTokens`.
+- Thinking assinado: os blocos `thinking`/`redacted_thinking` com assinatura de uma
+  resposta com `tool_use` ficam na guarda local (`ReasoningReplayStore`) e são reinseridos,
+  sem modificação, antes do `tool_use` correspondente no turno seguinte, só quando o
+  thinking está ligado. Um `signature_delta` nunca vira tool call (antes criava uma
+  tool call fantasma).
+- Nomes de ferramenta fora de `[A-Za-z0-9_-]{1,64}` são trocados de forma reversível
+  (`buildToolNameMap`) em `tools`, no histórico e em `tool_choice`, e o stream devolve
+  o nome original.
+- `response_format: json_schema` vira `output_config.format`, ao lado do `effort`;
+  `json_object` vira instrução de sistema.
+- `pause_turn` vira `finish_reason: stop`, e `model_context_window_exceeded` vira `length`.
+- Stream que termina sem `message_stop` conta como falha, nunca como resposta vazia.
+- Em `429` sem `retry-after`, o prazo vem da janela `anthropic-ratelimit-unified-*`
+  marcada `rejected`. Prazo acima de `RETRY_MAX_DELAY_MS` não gera nova tentativa.
+- `CLAUDE_GZIP_REQUESTS=true` comprime corpos acima de 4 KiB; um `415` faz reenviar sem
+  compressão.
 
 ## Fluxo resumido
 

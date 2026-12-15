@@ -27,6 +27,7 @@ semântica.
 |---|---|
 | `inputTokens` | Input lógico total reportado pelo provedor |
 | `cachedInputTokens` | Parcela do input servida pelo cache (subconjunto, não parcela extra) |
+| `cacheReadInputTokens` / `cacheCreationInputTokens` | Claude: tokens lidos e gravados no cache de prompt (subconjuntos de `inputTokens`) |
 | `freshInputTokens` | `inputTokens - cachedInputTokens`, com piso em zero: o que foi efetivamente reprocessado |
 | `outputTokens` | Saída total |
 | `reasoningOutputTokens` | Reasoning, subconjunto da saída |
@@ -65,12 +66,14 @@ Fastify, Pino e a camada de tradução (para extrair usage dos chunks OpenAI).
 
 ## Regras de negócio
 
-- IDs conhecidos recebem cores ANSI estáveis (por exemplo `deepseek-v4-flash` verde, `deepseek-v4-pro` azul e `codex-cli` vermelho); cada outro alias conhecido recebe outra cor.
+- IDs conhecidos recebem cores ANSI estáveis (por exemplo `deepseek-flash` verde, `deepseek-v4-pro` azul e `codex-cli` vermelho); cada outro alias conhecido recebe outra cor. Todo alias de `CLI_ALIAS_CATALOG` precisa de cor própria em `MODEL_LOG_COLORS` (o teste de regressão falha se um alias novo entrar sem cor). O campo `model` só aparece depois da validação; requisições rejeitadas antes disso (`400 invalid_request`, `403 model_not_allowed`) são registradas sem ele.
 - Para Claude, o log usa o effort efetivamente enviado à Messages API, já com default ou downgrade aplicados.
 - Para Codex, o log usa o valor efetivo enviado como `reasoning.effort`; uma solicitação `max` aparece como `xhigh`.
 - Para o upstream, valores reconhecidos são registrados; ausência ou valor desconhecido vira `não_informado`, sem alterar o payload opaco enviado ao upstream.
-- Claude registra `cachedInputTokens` (leitura de cache) quando informado pela
-  API; `inputTokens` é o total lógico reportado.
+- Claude registra `cachedInputTokens` e `cacheReadInputTokens` (leitura de cache) e
+  `cacheCreationInputTokens` (gravação de cache) quando informados pela API. Desde o
+  ADR-030, `inputTokens` é o total lógico: `input_tokens` + leitura + gravação de cache.
+  Antes, só a parcela sem cache entrava, e `cacheHitPercent` saía distorcido.
 - `freshInputTokens` é derivado no gateway, não vem do provedor. Quando o provedor
   não informa `cached_tokens`, o valor é o input inteiro — nunca um número inventado.
 - `usageObserved` é gravado como `false` antes da chamada ao provedor e só vira

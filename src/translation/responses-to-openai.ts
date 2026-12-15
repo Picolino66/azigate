@@ -1,4 +1,4 @@
-import { baseChunk, originalToolName, roleDelta, trackToolCall, type OpenAiChunk, type OpenAiUsage, type StreamState, type TranslatedStreamStep } from './state.js'
+import { baseChunk, originalToolName, rememberToolCallId, roleDelta, trackToolCall, type OpenAiChunk, type OpenAiUsage, type StreamState, type TranslatedStreamStep } from './state.js'
 
 export interface ResponsesUsage {
   input_tokens?: number
@@ -22,10 +22,12 @@ export type ResponsesStreamEvent =
   | {
       type: 'response.output_item.done'
       output_index: number
-      item: { type: string; call_id?: string; name?: string; arguments?: string }
+      item: { type: string; call_id?: string; name?: string; arguments?: string; encrypted_content?: unknown }
     }
   | { type: 'response.completed'; response: { usage?: ResponsesUsage } }
   | { type: 'response.incomplete'; response: { usage?: ResponsesUsage; incomplete_details?: { reason?: string } } }
+  | { type: 'response.failed'; response?: unknown }
+  | { type: 'error'; error?: unknown }
 
 export type { OpenAiChunk, OpenAiChunkDelta, OpenAiUsage, TranslatedStreamStep } from './state.js'
 
@@ -39,6 +41,8 @@ const RESPONSES_EVENT_TYPES = new Set([
   'response.output_item.done',
   'response.completed',
   'response.incomplete',
+  'response.failed',
+  'error',
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -88,6 +92,7 @@ export function translateResponsesEvent(event: ResponsesStreamEvent, state: Stre
 
     case 'response.output_item.added': {
       if (event.item.type !== 'function_call') return { chunks: [], done: false }
+      rememberToolCallId(state, event.item.call_id)
       const track = trackToolCall(state, String(event.output_index))
       const role = roleDelta(state)
       const name = event.item.name === undefined ? undefined : originalToolName(state, event.item.name)
@@ -130,7 +135,16 @@ export function translateResponsesEvent(event: ResponsesStreamEvent, state: Stre
     }
 
     case 'response.output_item.done': {
+      if (event.item.type === 'reasoning') {
+        // Só o conteúdo cifrado volta ao fornecedor: o resumo legível já foi entregue
+        // ao cliente como `reasoning_content` e não precisa ficar em memória.
+        if (typeof event.item.encrypted_content === 'string' && event.item.encrypted_content.length > 0) {
+          state.replay.items.push({ type: 'reasoning', summary: [], encrypted_content: event.item.encrypted_content })
+        }
+        return { chunks: [], done: false }
+      }
       if (event.item.type !== 'function_call') return { chunks: [], done: false }
+      rememberToolCallId(state, event.item.call_id)
       const key = String(event.output_index)
       if (state.toolCallsByKey.has(key)) return { chunks: [], done: false }
       const track = trackToolCall(state, key)
@@ -169,5 +183,9 @@ export function translateResponsesEvent(event: ResponsesStreamEvent, state: Stre
       if (usage) chunks.push({ ...baseChunk(state, {}), choices: [], usage })
       return { chunks, done: true }
     }
+
+    case 'response.failed':
+    case 'error':
+      return { chunks: [], done: true, errored: true }
   }
 }
